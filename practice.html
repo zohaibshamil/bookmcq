@@ -919,50 +919,6 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 })();
 </script>
 
-<script>
-(() => {
-  "use strict";
-  const storageKey = "bookmcqCookieConsentV1";
-  const expiryDays = 180;
-  const banner = document.getElementById("cookieConsentBanner");
-  const preferences = document.getElementById("cookiePreferences");
-  const manageButton = document.getElementById("cookieManageButton");
-  const analyticsChoice = document.getElementById("cookieAnalyticsChoice");
-  const advertisingChoice = document.getElementById("cookieAdvertisingChoice");
-  const savedChoice = window.bookMcqSavedCookieConsent || null;
-  function updateGoogleConsent(analytics, advertising) {
-    window.gtag("consent", "update", {
-      analytics_storage: analytics ? "granted" : "denied",
-      ad_storage: advertising ? "granted" : "denied",
-      ad_user_data: advertising ? "granted" : "denied",
-      ad_personalization: advertising ? "granted" : "denied",
-      functionality_storage: "granted",
-      security_storage: "granted",
-      personalization_storage: "denied"
-    });
-  }
-  function openPreferences() {
-    const current = window.bookMcqSavedCookieConsent || savedChoice;
-    analyticsChoice.checked = Boolean(current && current.analytics);
-    advertisingChoice.checked = Boolean(current && current.advertising);
-    preferences.hidden = false;
-    manageButton.setAttribute("aria-expanded", "true");
-  }
-  function saveChoice(analytics, advertising) {
-    const choice = {analytics:Boolean(analytics),advertising:Boolean(advertising),expiresAt:Date.now()+expiryDays*24*60*60*1000};
-    try { window.localStorage.setItem(storageKey, JSON.stringify(choice)); } catch (error) { /* Applies for this page view if storage is blocked. */ }
-    window.bookMcqSavedCookieConsent = choice;
-    updateGoogleConsent(choice.analytics, choice.advertising);
-    banner.hidden = true;
-  }
-  banner.hidden = Boolean(savedChoice);
-  document.getElementById("cookieAcceptButton").addEventListener("click",()=>saveChoice(true,true));
-  document.getElementById("cookieRejectButton").addEventListener("click",()=>saveChoice(false,false));
-  manageButton.addEventListener("click",()=>{if(preferences.hidden)openPreferences();else{preferences.hidden=true;manageButton.setAttribute("aria-expanded","false");}});
-  document.getElementById("cookieSaveButton").addEventListener("click",()=>saveChoice(analyticsChoice.checked,advertisingChoice.checked));
-  document.getElementById("cookieSettingsLink").addEventListener("click",event=>{event.preventDefault();banner.hidden=false;openPreferences();});
-})();
-</script>
 <script>document.getElementById("currentYear").textContent = new Date().getFullYear();</script>
 </body>
 </html>
