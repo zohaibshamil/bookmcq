@@ -1566,22 +1566,34 @@ function loadDataFromJSON(json) {
         description: `${book.chapters.length} chapters`
       })).join(',\n          ');
 
-      const bytes = Uint8Array.from(atob(UPDATED_TOPICS_TEMPLATE_B64), function (character) {
-        return character.charCodeAt(0);
-      });
-      let html = new TextDecoder('utf-8').decode(bytes);
-      const tokens = {
-        '__BOOKS_HTML__': booksHtml,
-        '__BOOK_SCHEMA_ITEMS__': schemaItems,
-        '__BOOK_COUNT__': String(bookCount),
-        '__CHAPTER_COUNT__': String(chapterCount),
-        '__TOPIC_COUNT__': String(topicCount),
-        '__UPDATED_DATE__': new Date().toISOString().slice(0, 10)
-      };
-      for (const token in tokens) html = html.split(token).join(tokens[token]);
-      return html;
-    }
+const bytes = Uint8Array.from(atob(UPDATED_TOPICS_TEMPLATE_B64), function (character) {
+    return character.charCodeAt(0);
+});
 
+let html = new TextDecoder('utf-8').decode(bytes);
+
+// Correct topic terminology
+html = html
+    .replace(
+        '__TOPIC_COUNT__ MCQs across',
+        '__TOPIC_COUNT__ topics across'
+    )
+    .replace(
+        '</strong> practice topics across',
+        '</strong> topics across'
+    );
+
+const tokens = {
+    '__BOOKS_HTML__': booksHtml,
+    '__BOOK_SCHEMA_ITEMS__': schemaItems,
+    '__BOOK_COUNT__': String(bookCount),
+    '__CHAPTER_COUNT__': String(chapterCount),
+    '__TOPIC_COUNT__': String(topicCount),
+    '__UPDATED_DATE__': new Date().toISOString().slice(0, 10)
+};
+
+for (const token in tokens) html = html.split(token).join(tokens[token]);
+return html;
         // ---------- generate action ----------
     function generate() {
       if (!currentData) {
