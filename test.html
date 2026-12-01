@@ -1,66 +1,456 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Free Image to Excel Converter</title>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
-  <style>
-    body { font-family: Arial, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 16px; }
-    #status { margin: 16px 0; color: #555; }
-    pre { background: #f4f4f4; padding: 10px; max-height: 250px; overflow: auto; }
-    button { padding: 10px 18px; font-size: 16px; cursor: pointer; }
-  </style>
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5790863833339632" crossorigin="anonymous"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Image to Excel Converter</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; max-width: 1100px; margin: 30px auto; padding: 0 16px; color: #222; }
+  h1 { margin-bottom: 4px; }
+  .muted { color: #666; font-size: 14px; }
+  .panel { border: 1px solid #ddd; border-radius: 8px; padding: 18px; margin: 16px 0; background: #fafafa; }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 14px 0; font-size: 14px; }
+  .options label { display: flex; align-items: center; gap: 6px; }
+  select, input[type=file] { padding: 6px; }
+  button { padding: 9px 14px; font-size: 14px; cursor: pointer; border: 1px solid #bbb; background: #fff; border-radius: 6px; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: #1a7f37; color: #fff; border-color: #1a7f37; }
+  #progress { margin-top: 12px; font-size: 14px; color: #444; min-height: 20px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  #info { font-size: 14px; color: #555; margin-right: auto; }
+  .tableWrap { overflow: auto; max-height: 65vh; border: 1px solid #ccc; border-radius: 6px; }
+  table { border-collapse: collapse; font-size: 14px; width: max-content; min-width: 100%; }
+  td, th { border: 1px solid #ccc; padding: 5px 8px; min-width: 60px; outline: none; white-space: pre-wrap; }
+  th { background: #eef3ff; text-align: left; }
+  td:focus, th:focus { box-shadow: inset 0 0 0 2px #4a90e2; }
+  td.low { background: #fff3a3; }
+</style>
 </head>
 <body>
-  <h2>Image to Excel Converter</h2>
-  <input type="file" id="file" accept="image/*">
-  <div id="status"></div>
-  <pre id="preview"></pre>
-  <button id="download" disabled>Download Excel</button>
 
-  <script>
-    let rows = [];
+<h1>Image to Excel Converter</h1>
+<p class="muted">Runs entirely in your browser. Free, no uploads to a server, no usage limits.</p>
 
-    document.getElementById('file').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+<div class="panel">
+  <input type="file" id="files" accept="image/*" multiple>
+  <div class="options">
+    <label>Language
+      <select id="lang">
+        <option value="eng">English</option>
+        <option value="eng+urd">English + Urdu</option>
+        <option value="ara">Arabic</option>
+        <option value="spa">Spanish</option>
+        <option value="fra">French</option>
+        <option value="deu">German</option>
+        <option value="hin">Hindi</option>
+      </select>
+    </label>
+    <label>Page layout
+      <select id="psm">
+        <option value="6">Table or single block (best default)</option>
+        <option value="11">Scattered text (forms, receipts)</option>
+        <option value="3">Automatic</option>
+      </select>
+    </label>
+    <label>Rotate image
+      <select id="rot">
+        <option value="0">0°</option>
+        <option value="90">90°</option>
+        <option value="180">180°</option>
+        <option value="270">270°</option>
+      </select>
+    </label>
+    <label>Column sensitivity
+      <input type="range" id="sens" min="0.5" max="3" step="0.1" value="1.0">
+      <span id="sensVal">1.0</span>
+    </label>
+    <label><input type="checkbox" id="binarize" checked> Clean background (black and white)</label>
+    <label><input type="checkbox" id="numbers" checked> Convert numbers to real numbers</label>
+    <label><input type="checkbox" id="euro"> European numbers (1.234,56)</label>
+    <label><input type="checkbox" id="header" checked> First row is header</label>
+  </div>
+  <button id="run" class="primary">Convert</button>
+  <div id="progress"></div>
+</div>
 
-      const status = document.getElementById('status');
-      status.textContent = 'Loading OCR engine (first time may take a moment)...';
+<div id="result" hidden>
+  <div class="toolbar">
+    <select id="pageSelect" title="Choose image"></select>
+    <span id="info"></span>
+    <button id="addRow">+ Row</button>
+    <button id="addCol">+ Column</button>
+    <button id="copy">Copy for Sheets</button>
+    <button id="csv">Download CSV</button>
+    <button id="xlsx" class="primary">Download Excel</button>
+  </div>
+  <div class="tableWrap"><table id="grid"></table></div>
+  <p class="muted">Yellow cells had low OCR confidence. Click any cell to correct it before downloading.</p>
+</div>
 
-      const worker = await Tesseract.createWorker('eng', 1, {
-        logger: m => {
-          if (m.status === 'recognizing text') {
-            status.textContent = `Recognizing text: ${Math.round(m.progress * 100)}%`;
-          }
-        }
+<script>
+const $ = id => document.getElementById(id);
+let worker = null, workerLang = null;
+let pages = [];      // [{name, cells: [[{text, conf}]]}]
+let current = 0;
+
+$('sens').oninput = e => $('sensVal').textContent = e.target.value;
+function setProgress(msg) { $('progress').textContent = msg; }
+
+/* ---------- OCR engine (created once, reused) ---------- */
+async function getWorker() {
+  const lang = $('lang').value;
+  if (worker && workerLang === lang) return worker;
+  if (worker) await worker.terminate();
+  setProgress('Loading OCR engine (downloaded once, then cached by the browser)...');
+  worker = await Tesseract.createWorker(lang, 1, {
+    logger: m => {
+      if (m.status === 'recognizing text') {
+        setProgress(`Reading text... ${Math.round(m.progress * 100)}%`);
+      }
+    }
+  });
+  workerLang = lang;
+  return worker;
+}
+
+/* ---------- Image loading and preprocessing ---------- */
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(img.src); resolve(img); };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function otsuThreshold(gray) {
+  const hist = new Array(256).fill(0);
+  for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+  const total = gray.length;
+  let sum = 0;
+  for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sumB = 0, wB = 0, maxVar = 0, best = 127;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (wB === 0) continue;
+    const wF = total - wB;
+    if (wF === 0) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > maxVar) { maxVar = between; best = t; }
+  }
+  return best;
+}
+
+function preprocess(img, rot, binarize) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const swap = rot % 180 !== 0;
+  let scale = Math.max(w, h) < 1600 ? 2 : 1;          // enlarge small images
+  if (Math.max(w, h) * scale > 4000) scale = 4000 / Math.max(w, h); // limit memory use
+
+  const W = Math.round((swap ? h : w) * scale);
+  const H = Math.round((swap ? w : h) * scale);
+  const PAD = 30;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W + PAD * 2;
+  canvas.height = H + PAD * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(rot * Math.PI / 180);
+  ctx.drawImage(img, -w * scale / 2, -h * scale / 2, w * scale, h * scale);
+
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = imgData.data;
+  const n = canvas.width * canvas.height;
+  const gray = new Uint8ClampedArray(n);
+  for (let i = 0; i < n; i++) {
+    const k = i * 4;
+    gray[i] = 0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2];
+  }
+  const t = binarize ? otsuThreshold(gray) : 0;
+  for (let i = 0; i < n; i++) {
+    const k = i * 4;
+    const v = binarize ? (gray[i] > t ? 255 : 0) : gray[i];
+    d[k] = d[k + 1] = d[k + 2] = v;
+    d[k + 3] = 255;
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return canvas;
+}
+
+async function recognizeImage(file, rot, binarize) {
+  const img = await loadImage(file);
+  const canvas = preprocess(img, rot, binarize);
+  const w = await getWorker();
+  await w.setParameters({ tessedit_pageseg_mode: $('psm').value });
+  const { data } = await w.recognize(canvas, {}, { text: true, blocks: true });
+  return data.words || [];
+}
+
+/* ---------- Layout analysis: words -> table grid ---------- */
+const median = arr => {
+  const s = [...arr].sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : 0;
+};
+const average = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+
+function toGrid(rawWords, sens) {
+  // 1. Clean words: drop empty tokens and table-line noise like "|", "_", "---"
+  let words = rawWords
+    .map(w => ({
+      text: (w.text || '').trim(),
+      conf: w.confidence,
+      x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1
+    }))
+    .filter(w => w.text && !/^[|_\-—–=~.,:;'"`*\\\/\[\]!]+$/.test(w.text));
+  if (!words.length) return [];
+
+  words.forEach(w => {
+    w.cx = (w.x0 + w.x1) / 2;
+    w.cy = (w.y0 + w.y1) / 2;
+    w.h = Math.max(1, w.y1 - w.y0);
+  });
+  const medH = median(words.map(w => w.h));
+
+  // 2. Group words into rows by vertical centre
+  words.sort((a, b) => a.cy - b.cy);
+  const rows = [];
+  for (const w of words) {
+    const last = rows[rows.length - 1];
+    if (last && Math.abs(w.cy - last.cy) < medH * 0.6) {
+      last.items.push(w);
+      last.cy = average(last.items.map(x => x.cy));
+    } else {
+      rows.push({ cy: w.cy, items: [w] });
+    }
+  }
+
+  // 3. Find column boundaries: gaps that no word crosses across the whole image
+  const segs = words.map(w => [w.x0, w.x1]).sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [a, b] of segs) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  const bounds = [];
+  for (let i = 0; i < merged.length - 1; i++) {
+    const gap = merged[i + 1][0] - merged[i][1];
+    if (gap >= medH * sens) bounds.push((merged[i][1] + merged[i + 1][0]) / 2);
+  }
+  const colOf = x => {
+    let c = 0;
+    while (c < bounds.length && x > bounds[c]) c++;
+    return c;
+  };
+  const nCols = bounds.length + 1;
+
+  // 4. Place words into cells
+  const grid = rows.map(r => {
+    const cells = Array.from({ length: nCols }, () => ({ parts: [], confs: [] }));
+    r.items.sort((a, b) => a.x0 - b.x0).forEach(w => {
+      const c = cells[colOf(w.cx)];
+      c.parts.push(w.text);
+      c.confs.push(w.conf);
+    });
+    return cells.map(c => ({
+      text: c.parts.join(' '),
+      conf: c.confs.length ? average(c.confs) : null
+    }));
+  });
+
+  // 5. Remove columns that ended up empty
+  const keep = Array.from({ length: nCols }, (_, c) => grid.some(r => r[c].text));
+  return grid.map(r => r.filter((_, c) => keep[c]));
+}
+
+/* ---------- Number cleanup ---------- */
+const NUM_RE = /^\(?[-−]?[$£€₹]?\s?\d[\d.,\s]*\)?$/;
+
+function fixOCR(s) {
+  return s.replace(/[Oo]/g, '0').replace(/[lI|]/g, '1').replace(/S/g, '5')
+          .replace(/B/g, '8').replace(/\s+/g, ' ').trim();
+}
+
+function isNumericCol(cells, c, start) {
+  let hits = 0, total = 0;
+  for (let r = start; r < cells.length; r++) {
+    const s = cells[r][c].text.trim();
+    if (!s) continue;
+    total++;
+    if (NUM_RE.test(fixOCR(s))) hits++;
+  }
+  return total > 0 && hits / total >= 0.6;
+}
+
+function toNumber(s, euro) {
+  if (/^0\d/.test(s.replace(/[\s,.]/g, ''))) return s; // keep codes like 00123 as text
+  let t = s.replace(/[$£€₹\s]/g, '');
+  const neg = /^\(.*\)$/.test(t) || /^[-−]/.test(t);
+  t = t.replace(/[()\-−]/g, '');
+  t = euro ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  const n = Number(t);
+  if (t === '' || !isFinite(n)) return s;
+  return neg ? -n : n;
+}
+
+function buildAOA(page) {
+  const euro = $('euro').checked;
+  const convert = $('numbers').checked;
+  const hasHeader = $('header').checked;
+  const start = hasHeader ? 1 : 0;
+  const cols = page.cells[0] ? page.cells[0].length : 0;
+  const numeric = Array.from({ length: cols }, (_, c) => isNumericCol(page.cells, c, start));
+
+  return page.cells.map((row, r) => row.map((cell, c) => {
+    if (!numeric[c] || (hasHeader && r === 0)) return cell.text;
+    const fixed = fixOCR(cell.text);
+    if (!NUM_RE.test(fixed)) return cell.text;
+    return convert ? toNumber(fixed, euro) : fixed;
+  }));
+}
+
+function makeSheet(aoa) {
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const widths = [];
+  aoa.forEach(row => row.forEach((v, c) => {
+    const len = String(v ?? '').length;
+    widths[c] = Math.max(widths[c] || 8, Math.min(50, len + 2));
+  }));
+  ws['!cols'] = widths.map(wch => ({ wch }));
+  return ws;
+}
+
+/* ---------- Editable preview ---------- */
+function render() {
+  const page = pages[current];
+  const table = $('grid');
+  table.innerHTML = '';
+  const hasHeader = $('header').checked;
+
+  page.cells.forEach((row, r) => {
+    const tr = document.createElement('tr');
+    row.forEach(cell => {
+      const td = document.createElement(hasHeader && r === 0 ? 'th' : 'td');
+      td.contentEditable = true;
+      td.textContent = cell.text;
+      if (cell.conf !== null && cell.conf < 60) td.className = 'low';
+      td.addEventListener('input', () => td.classList.remove('low'));
+      tr.appendChild(td);
+    });
+    table.appendChild(tr);
+  });
+
+  const cols = page.cells[0] ? page.cells[0].length : 0;
+  $('info').textContent = `${page.cells.length} rows × ${cols} columns`;
+}
+
+// Copy what the user edited in the table back into memory
+function sync() {
+  if (!pages.length) return;
+  const page = pages[current];
+  [...$('grid').rows].forEach((tr, r) => {
+    [...tr.cells].forEach((td, c) => {
+      if (page.cells[r] && page.cells[r][c]) page.cells[r][c].text = td.textContent.trim();
+    });
+  });
+}
+
+/* ---------- Main actions ---------- */
+$('run').onclick = async () => {
+  const files = [...$('files').files];
+  if (!files.length) { setProgress('Please choose one or more images first.'); return; }
+
+  $('run').disabled = true;
+  pages = [];
+  const rot = +$('rot').value;
+  const bin = $('binarize').checked;
+  const sens = +$('sens').value;
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      setProgress(`Image ${i + 1} of ${files.length}: preparing...`);
+      const words = await recognizeImage(files[i], rot, bin);
+      const cells = toGrid(words, sens);
+      pages.push({
+        name: files[i].name,
+        cells: cells.length ? cells : [[{ text: '', conf: null }]]
       });
+    }
+    current = 0;
+    $('pageSelect').innerHTML = pages
+      .map((p, i) => `<option value="${i}">${i + 1}. ${p.name.replace(/[<>&"]/g, '')}</option>`)
+      .join('');
+    $('result').hidden = false;
+    render();
+    setProgress(`Done. ${pages.length} image(s) converted. Check the yellow cells.`);
+  } catch (err) {
+    console.error(err);
+    setProgress('Error: ' + err.message);
+  } finally {
+    $('run').disabled = false;
+  }
+};
 
-      const { data } = await worker.recognize(file);
-      await worker.terminate();
+$('pageSelect').onchange = e => { sync(); current = +e.target.value; render(); };
+$('header').onchange = () => { if (pages.length) { sync(); render(); } };
 
-      // Split each line into cells wherever there are 2+ spaces or a tab
-      rows = data.text
-        .split('\n')
-        .map(line => line.trim())
-        .filter(line => line.length > 0)
-        .map(line => line.split(/\s{2,}|\t/));
+$('addRow').onclick = () => {
+  sync();
+  const p = pages[current];
+  const cols = p.cells[0].length;
+  p.cells.push(Array.from({ length: cols }, () => ({ text: '', conf: null })));
+  render();
+};
 
-      document.getElementById('preview').textContent =
-        rows.map(r => r.join(' | ')).join('\n');
+$('addCol').onclick = () => {
+  sync();
+  pages[current].cells.forEach(r => r.push({ text: '', conf: null }));
+  render();
+};
 
-      document.getElementById('download').disabled = false;
-      status.textContent = `Done! ${rows.length} rows found.`;
-    });
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
-    document.getElementById('download').addEventListener('click', () => {
-      const ws = XLSX.utils.aoa_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-      XLSX.writeFile(wb, 'converted.xlsx');
-    });
-  </script>
+$('xlsx').onclick = () => {
+  sync();
+  const wb = XLSX.utils.book_new();
+  pages.forEach((p, i) => {
+    XLSX.utils.book_append_sheet(wb, makeSheet(buildAOA(p)), `Page ${i + 1}`);
+  });
+  XLSX.writeFile(wb, 'converted.xlsx');
+};
+
+$('csv').onclick = () => {
+  sync();
+  const csv = XLSX.utils.sheet_to_csv(makeSheet(buildAOA(pages[current])));
+  download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'converted.csv');
+};
+
+$('copy').onclick = async () => {
+  sync();
+  const tsv = buildAOA(pages[current])
+    .map(r => r.map(v => String(v ?? '').replace(/[\t\n]/g, ' ')).join('\t'))
+    .join('\n');
+  try {
+    await navigator.clipboard.writeText(tsv);
+    setProgress('Copied. Paste into Excel or Google Sheets.');
+  } catch {
+    setProgress('Copy blocked by the browser. Use Download Excel instead.');
+  }
+};
+</script>
 </body>
 </html>
