@@ -9131,7 +9131,120 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
             </div>
         `;
     }
-    
+
+
+// ===== SAFE SVG RENDERING INSIDE MCQ QUESTIONS =====
+function sanitizeQuestionSVG(svgMarkup) {
+    var parser = new DOMParser();
+    var doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
+    var svg = doc.documentElement;
+
+    // Reject malformed SVG
+    if (
+        !svg ||
+        svg.localName.toLowerCase() !== 'svg' ||
+        doc.getElementsByTagName('parsererror').length > 0
+    ) {
+        return escapeHtmlPreserveMath(svgMarkup);
+    }
+
+    // Only allow safe SVG elements
+    var allowedTags = new Set([
+        'svg', 'g', 'path', 'circle', 'rect', 'line',
+        'ellipse', 'polyline', 'polygon', 'text', 'tspan',
+        'defs', 'lineargradient', 'radialgradient', 'stop',
+        'title', 'desc', 'clippath', 'mask', 'marker'
+    ]);
+
+    // Only allow safe SVG attributes
+    var allowedAttributes = new Set([
+        'xmlns', 'viewbox', 'width', 'height',
+        'role', 'aria-label', 'aria-labelledby',
+        'fill', 'stroke', 'stroke-width',
+        'stroke-dasharray', 'stroke-linecap',
+        'stroke-linejoin', 'fill-opacity',
+        'stroke-opacity', 'opacity',
+        'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry',
+        'd', 'points', 'font-family', 'font-size',
+        'font-weight', 'text-anchor',
+        'offset', 'stop-color', 'stop-opacity',
+        'id', 'transform', 'gradientunits',
+        'gradienttransform', 'preserveaspectratio',
+        'class'
+    ]);
+
+    function cleanElement(element) {
+
+        // Remove unsupported elements
+        Array.from(element.children).forEach(function(child) {
+            var tag = child.localName.toLowerCase();
+
+            if (!allowedTags.has(tag)) {
+                child.remove();
+            } else {
+                cleanElement(child);
+            }
+        });
+
+        // Remove unsafe attributes
+        Array.from(element.attributes).forEach(function(attr) {
+            var name = attr.name.toLowerCase();
+            var value = attr.value.trim();
+
+            if (
+                !allowedAttributes.has(name) ||
+                name.indexOf('on') === 0 ||
+                /javascript:|data:|expression\s*\(/i.test(value)
+            ) {
+                element.removeAttribute(attr.name);
+                return;
+            }
+
+            // Remove inline styles; responsive styling is handled by CSS
+            if (name === 'style') {
+                element.removeAttribute(attr.name);
+                return;
+            }
+
+            // Allow only local SVG references, never external URLs
+            if (
+                (name === 'fill' || name === 'stroke') &&
+                /url\s*\(/i.test(value) &&
+                !/^url\(\s*#[-\w]+\s*\)$/i.test(value)
+            ) {
+                element.removeAttribute(attr.name);
+            }
+        });
+    }
+
+    cleanElement(svg);
+
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+
+    return new XMLSerializer().serializeToString(svg);
+}
+
+
+// ===== PRESERVE NORMAL TEXT AND RENDER SVG AS HTML =====
+function renderQuestionTextWithSVG(questionText) {
+
+    var parts = String(questionText || '').split(
+        /(<svg\b[\s\S]*?<\/svg\s*>)/gi
+    );
+
+    return parts.map(function(part) {
+
+        if (/^<svg\b/i.test(part.trim())) {
+            return sanitizeQuestionSVG(part);
+        }
+
+        // Keep normal text and mathematical expressions safely escaped
+        return escapeHtmlPreserveMath(part);
+
+    }).join('');
+}
+
+ 
     // ===== MCQs HTML =====
     var fullMcqsHtml = '';
     if (topicQuestions.length > 0) {
@@ -9143,8 +9256,8 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
             var correctIndex = q.correct_answer !== undefined ? q.correct_answer : 0;
             var optionLabels = ['A', 'B', 'C', 'D'];
             
-            // Keep math as plain text (no MathJax processing)
-            var questionText = escapeHtmlPreserveMath(q.question_text);
+// Preserve math and render sanitized inline SVG diagrams
+var questionText = renderQuestionTextWithSVG(q.question_text);
             var opt0 = escapeHtmlPreserveMath(opts[0] || '');
             var opt1 = escapeHtmlPreserveMath(opts[1] || '');
             var opt2 = escapeHtmlPreserveMath(opts[2] || '');
@@ -9455,6 +9568,7 @@ if (cleanDefinition) {
 '    /* question blocks */\n' +
 '    .q-block { background: white; padding: 14px 12px; border-radius: 12px; margin-bottom: 16px; border: 1px solid #e5e7eb; text-align: justify; contain: layout style paint; }\n' +
 '    .q-text { font-weight: 600; margin: 0 0 10px; line-height: 1.5; text-align: justify; }\n' +
+'    .q-text svg { display: block; width: 100%; max-width: 100%; height: auto; margin: 12px auto; }\n' +
 '    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 0.9rem; color: #334155; text-align: justify; }\n' +
 '    .opt-item { display: flex; align-items: flex-start; gap: 4px; padding: 2px 0; text-align: justify; }\n' +
 '    .opt-item .label { font-weight: 600; color: #000000; min-width: 18px; text-align: justify; }\n' +
