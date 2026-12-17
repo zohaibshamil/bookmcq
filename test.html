@@ -2611,6 +2611,12 @@ let seoDropdownInitialized = false;
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;');
     }
+
+    // Explicit SEO page-generation projections aligned with the Supabase schema.
+    // These include every field used by the book, chapter, and topic HTML creators.
+    const SEO_BOOK_SELECT = 'id, title, author, created_at, category, slug, definition, updated_at, title_tag, meta_description';
+    const SEO_CHAPTER_SELECT = 'id, book_id, name, chapter_number, created_at, slug, definition, updated_at, title_tag, meta_description';
+    const SEO_TOPIC_SELECT = 'id, chapter_id, name, slug, created_at, definition, updated_at, title_tag, meta_description';
     
     function createSlug(text) {
         return text
@@ -7308,7 +7314,7 @@ async function loadBooksForSeoDropdown() {
             // Fetch book details
             const { data: book, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', bookId)
                 .single();
             
@@ -7317,7 +7323,7 @@ async function loadBooksForSeoDropdown() {
             // Fetch chapters for this book
             const { data: chapters, error: chaptersError } = await _supabase
                 .from('chapters')
-                .select('*, books(title, slug)')
+                .select(SEO_CHAPTER_SELECT + ', books(title, slug)')
                 .eq('book_id', bookId)
                 .order('chapter_number', { ascending: true, nullsFirst: false });
             
@@ -7329,7 +7335,7 @@ async function loadBooksForSeoDropdown() {
                 const chapterIds = chapters.map(c => c.id);
                 const { data: topicsData, error: topicsError } = await _supabase
                     .from('subtopics')
-                    .select('*, chapters(book_id, name, chapter_number, slug, books(title, slug))')
+                    .select(SEO_TOPIC_SELECT + ', chapters(book_id, name, chapter_number, slug, books(title, slug))')
                     .in('chapter_id', chapterIds)
                     .order('chapter_id')
                     .order('name');
@@ -8109,7 +8115,8 @@ function initSeoBookDropdown() {
 
 function generateBookIndexPage(book, chapters, topics, questionStats, totalQuestions, chapterQuestionCounts, bookDifficultyStats) {
     var bookSlug = book.slug || createSlug(book.title);
-    var bookTitle = escapeHtml(book.title);
+    var rawBookTitle = String(book.title || '');
+    var bookTitle = escapeHtml(rawBookTitle);
     var bookAuthor = book.author ? escapeHtml(book.author) : '';
     var bookCategory = book.category ? escapeHtml(book.category) : '';
     
@@ -8216,7 +8223,7 @@ if (cleanBookDef) {
 } else {
     // 6. Fallback — same as current static text, also capped at 177
     var MAX_LEN = 177;
-    var fallback = 'Practice ' + bookTitle + ' MCQs chapter-wise. ' + chapterCount + ' chapters and ' + totalQs + ' questions available with ' + easyCount + ' easy, ' + mediumCount + ' medium, and ' + hardCount + ' hard difficulty questions. Perfect for exam preparation.';
+    var fallback = 'Practice ' + rawBookTitle + ' MCQs chapter-wise. ' + chapters.length + ' chapters and ' + totalQuestions + ' questions available with ' + easyCount + ' easy, ' + mediumCount + ' medium, and ' + hardCount + ' hard difficulty questions. Perfect for exam preparation.';
     if (fallback.length > MAX_LEN) {
         var truncated = fallback.substring(0, MAX_LEN - 1);
         var lastSpace = truncated.lastIndexOf(' ');
@@ -8230,7 +8237,7 @@ if (cleanBookDef) {
 }
 
 // Use manually managed database metadata when present; otherwise keep the current defaults.
-var metaTitle = (book.title_tag || '').trim() || (bookTitle + ' | BookMCQ');
+var metaTitle = (typeof book.title_tag === 'string' ? book.title_tag.trim() : '') || (rawBookTitle + ' | BookMCQ');
 if (typeof book.meta_description === 'string' && book.meta_description.trim()) {
     metaDescription = book.meta_description.trim();
 }
@@ -8717,7 +8724,8 @@ function generateChapterPage(book, chapter, chapterTopics, chapterQuestions, cha
     var bookSlug = book.slug || createSlug(book.title);
     var bookTitle = escapeHtml(book.title);
     var chapterSlug = chapter.slug || createSlug(chapter.name);
-    var chapterName = escapeHtml(chapter.name);
+    var rawChapterName = String(chapter.name || '');
+    var chapterName = escapeHtml(rawChapterName);
     var chapterDisplay = chapter.chapter_number ? chapter.chapter_number + '. ' : '';
     var totalQs = chapterQuestions.length;
     
@@ -8848,7 +8856,7 @@ if (cleanChapterDef) {
  
     
     // Use manually managed database metadata when present; otherwise keep the current defaults.
-    var metaTitle = (chapter.title_tag || '').trim() || (chapterName + ' | BookMCQ');
+    var metaTitle = (typeof chapter.title_tag === 'string' ? chapter.title_tag.trim() : '') || (rawChapterName + ' | BookMCQ');
     if (typeof chapter.meta_description === 'string' && chapter.meta_description.trim()) {
         metaDescription = chapter.meta_description.trim();
     }
@@ -9416,7 +9424,8 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
     var bookTitle = escapeHtml(book.title);
     var chapterSlug = chapter.slug || createSlug(chapter.name);
     var topicSlug = topic.slug || createSlug(topic.name);
-    var topicName = escapeHtml(topic.name);
+    var rawTopicName = String(topic.name || '');
+    var topicName = escapeHtml(rawTopicName);
     var chapterName = escapeHtml(chapter.name);
     var chapterDisplay = chapter.chapter_number ? chapter.chapter_number + '. ' : '';
     var totalQs = topicQuestions.length;
@@ -9700,7 +9709,7 @@ var questionText = renderQuestionTextWithSVG(q.question_text);
     
     var lastUpdated = new Date().toISOString().split('T')[0];
     
-    var seoTitle = topicName + ' | BookMCQ';
+    var seoTitle = rawTopicName + ' | BookMCQ';
     
     
     // Use topic definition as meta description (strip HTML tags, trim to ~160 chars)
@@ -9752,7 +9761,7 @@ if (cleanDefinition) {
 }
 
     // Use manually managed database metadata when present; otherwise keep the current defaults.
-    seoTitle = (topic.title_tag || '').trim() || seoTitle;
+    seoTitle = (typeof topic.title_tag === 'string' ? topic.title_tag.trim() : '') || seoTitle;
     if (typeof topic.meta_description === 'string' && topic.meta_description.trim()) {
         metaDescription = topic.meta_description.trim();
     }
@@ -10695,7 +10704,7 @@ async function deploySelectedBooks() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', parseInt(book.id))
                 .single();
             
@@ -10703,7 +10712,7 @@ async function deploySelectedBooks() {
             
             const { data: chapters, error: chaptersError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('book_id', parseInt(book.id))
                 .order('chapter_number', { ascending: true });
             
@@ -10714,7 +10723,7 @@ async function deploySelectedBooks() {
                 const chapterIds = chapters.map(c => c.id);
                 const { data: topicsData, error: topicsError } = await _supabase
                     .from('subtopics')
-                    .select('*')
+                    .select(SEO_TOPIC_SELECT)
                     .in('chapter_id', chapterIds);
                 
                 if (!topicsError) topics = topicsData || [];
@@ -10801,7 +10810,7 @@ async function deployAllBooks() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', book.id)
                 .single();
             
@@ -10809,7 +10818,7 @@ async function deployAllBooks() {
             
             const { data: chapters, error: chaptersError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('book_id', book.id)
                 .order('chapter_number', { ascending: true });
             
@@ -10820,7 +10829,7 @@ async function deployAllBooks() {
                 const chapterIds = chapters.map(c => c.id);
                 const { data: topicsData, error: topicsError } = await _supabase
                     .from('subtopics')
-                    .select('*')
+                    .select(SEO_TOPIC_SELECT)
                     .in('chapter_id', chapterIds);
                 
                 if (!topicsError) topics = topicsData || [];
@@ -10914,7 +10923,7 @@ async function deploySelectedChapters() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('slug', chapter.bookSlug)
                 .single();
             
@@ -10922,7 +10931,7 @@ async function deploySelectedChapters() {
             
             const { data: chapterData, error: chapterError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('id', parseInt(chapter.id))
                 .single();
             
@@ -10930,7 +10939,7 @@ async function deploySelectedChapters() {
             
             const { data: topics, error: topicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('chapter_id', parseInt(chapter.id));
             
             if (topicsError) throw topicsError;
@@ -11030,7 +11039,7 @@ async function deployAllChapters() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', parseInt(bookId))
                 .single();
             
@@ -11038,7 +11047,7 @@ async function deployAllChapters() {
             
             const { data: chapterData, error: chapterError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('id', chapter.id)
                 .single();
             
@@ -11046,7 +11055,7 @@ async function deployAllChapters() {
             
             const { data: topics, error: topicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('chapter_id', chapter.id);
             
             if (topicsError) throw topicsError;
@@ -11142,7 +11151,7 @@ async function deploySelectedTopics() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('slug', topic.bookSlug)
                 .single();
             
@@ -11150,7 +11159,7 @@ async function deploySelectedTopics() {
             
             const { data: chapterData, error: chapterError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('slug', topic.chapterSlug)
                 .eq('book_id', bookData.id)
                 .single();
@@ -11159,7 +11168,7 @@ async function deploySelectedTopics() {
             
             const { data: topicData, error: topicError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('id', parseInt(topic.id))
                 .single();
             
@@ -11169,7 +11178,7 @@ async function deploySelectedTopics() {
             
             const { data: allTopics, error: allTopicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('chapter_id', chapterData.id);
             
             if (allTopicsError) throw allTopicsError;
@@ -11271,7 +11280,7 @@ async function deployAllTopics() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', parseInt(bookId))
                 .single();
             
@@ -11279,7 +11288,7 @@ async function deployAllTopics() {
             
             const { data: chapterData, error: chapterError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('id', parseInt(chapterId))
                 .single();
             
@@ -11287,7 +11296,7 @@ async function deployAllTopics() {
             
             const { data: topicData, error: topicError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('id', topic.id)
                 .single();
             
@@ -11297,7 +11306,7 @@ async function deployAllTopics() {
             
             const { data: allTopicsInChapter, error: allTopicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('chapter_id', parseInt(chapterId));
             
             if (allTopicsError) throw allTopicsError;
@@ -11504,9 +11513,9 @@ async function loadDeployBookSelector() {
         try {
             // Fetch all data
             const [booksRes, chaptersRes, topicsRes, questionsRes] = await Promise.all([
-                _supabase.from('books').select('*'),
-                _supabase.from('chapters').select('*, books(*)'),
-                _supabase.from('subtopics').select('*, chapters(*)'),
+                _supabase.from('books').select(SEO_BOOK_SELECT),
+                _supabase.from('chapters').select(SEO_CHAPTER_SELECT + ', books(' + SEO_BOOK_SELECT + ')'),
+                _supabase.from('subtopics').select(SEO_TOPIC_SELECT + ', chapters(' + SEO_CHAPTER_SELECT + ')'),
                 _supabase.from('questions').select('*, chapters(*), subtopics(*)')
             ]);
             
@@ -11991,9 +12000,9 @@ async function deployAllPages() {
     try {
         // Fetch all data
         const [booksRes, chaptersRes, topicsRes, questionsRes] = await Promise.all([
-            _supabase.from('books').select('*'),
-            _supabase.from('chapters').select('*, books(*)'),
-            _supabase.from('subtopics').select('*, chapters(*)'),
+            _supabase.from('books').select(SEO_BOOK_SELECT),
+            _supabase.from('chapters').select(SEO_CHAPTER_SELECT + ', books(' + SEO_BOOK_SELECT + ')'),
+            _supabase.from('subtopics').select(SEO_TOPIC_SELECT + ', chapters(' + SEO_CHAPTER_SELECT + ')'),
             _supabase.from('questions').select('*, chapters(*), subtopics(*)')
         ]);
         
@@ -12184,7 +12193,7 @@ async function deployEntireBook() {
         // 1. Fetch book data
         const { data: book, error: bookError } = await _supabase
             .from('books')
-            .select('*')
+            .select(SEO_BOOK_SELECT)
             .eq('id', parseInt(bookId))
             .single();
         
@@ -12193,7 +12202,7 @@ async function deployEntireBook() {
         // 2. Fetch chapters
         const { data: chapters, error: chaptersError } = await _supabase
             .from('chapters')
-            .select('*')
+            .select(SEO_CHAPTER_SELECT)
             .eq('book_id', parseInt(bookId))
             .order('chapter_number', { ascending: true });
         
@@ -12208,7 +12217,7 @@ async function deployEntireBook() {
             const chapterIds = chapters.map(c => c.id);
             const { data: topicsData, error: topicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .in('chapter_id', chapterIds)
                 .order('chapter_id')
                 .order('name');
