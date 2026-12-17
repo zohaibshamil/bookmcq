@@ -1112,6 +1112,46 @@
 #deployBookPreview .space-y-0\.5 > div:last-child {
     border-bottom: none;
 }
+
+        /* SEO metadata controls for Books, Chapters, and Topics */
+        .entity-meta-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            margin-top: 9px;
+        }
+        .entity-meta-label {
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 700;
+            margin-right: 2px;
+        }
+        .entity-meta-btn {
+            border: 1px solid #ddd6fe;
+            background: #faf5ff;
+            color: #6d28d9;
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background .15s ease;
+        }
+        .entity-meta-btn:hover { background: #ede9fe; }
+        .entity-meta-btn.remove {
+            color: #b91c1c;
+            border-color: #fecaca;
+            background: #fff7f7;
+        }
+        .entity-meta-btn.remove:hover { background: #fee2e2; }
+        .entity-meta-editor-note {
+            color: #64748b;
+            font-size: 12px;
+            line-height: 1.5;
+            margin: -4px 0 14px;
+        }
+
     </style>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5790863833339632" crossorigin="anonymous"></script>
 </head>
@@ -2229,6 +2269,32 @@
         </div>
     </div>
 </div>
+
+<!-- Shared SEO metadata editor for book, chapter, and topic records -->
+<div id="entityMetaModal" class="hidden modal">
+    <div class="modal-content p-6">
+        <h3 id="entityMetaModalHeading" class="text-xl font-bold mb-2">Add SEO metadata</h3>
+        <p id="entityMetaModalContext" class="text-sm text-gray-600 mb-4"></p>
+        <input type="hidden" id="entityMetaType">
+        <input type="hidden" id="entityMetaId">
+        <input type="hidden" id="entityMetaField">
+
+        <div id="entityMetaTitleWrap" class="hidden mb-3">
+            <label for="entityMetaTitleInput" class="block text-sm font-semibold mb-2">Meta title</label>
+            <input type="text" id="entityMetaTitleInput" maxlength="200" placeholder="Enter SEO meta title" class="w-full p-3 border rounded-lg">
+        </div>
+        <div id="entityMetaDescriptionWrap" class="hidden mb-3">
+            <label for="entityMetaDescriptionInput" class="block text-sm font-semibold mb-2">Meta description</label>
+            <textarea id="entityMetaDescriptionInput" rows="4" maxlength="500" placeholder="Enter SEO meta description" class="w-full p-3 border rounded-lg"></textarea>
+        </div>
+        <p class="entity-meta-editor-note">This value is saved directly to the selected database record. Use Remove from the list to clear an existing value.</p>
+        <div class="flex gap-2">
+            <button id="saveEntityMetaBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded">Save</button>
+            <button id="closeEntityMetaBtn" class="bg-gray-400 hover:bg-gray-500 text-white px-4 py-2 rounded">Cancel</button>
+        </div>
+    </div>
+</div>
+
 <div id="editCategoryModal" class="hidden modal">
     <div class="modal-content p-6">
         <h3 class="text-xl font-bold mb-4">Edit Category</h3>
@@ -2536,6 +2602,21 @@ let seoDropdownInitialized = false;
             return m;
         });
     }
+
+    // Escape text inserted into <title> and quoted meta-tag attributes.
+    function escapeMetaTagValue(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    // Explicit SEO page-generation projections aligned with the Supabase schema.
+    // These include every field used by the book, chapter, and topic HTML creators.
+    const SEO_BOOK_SELECT = 'id, title, author, created_at, category, slug, definition, updated_at, title_tag, meta_description';
+    const SEO_CHAPTER_SELECT = 'id, book_id, name, chapter_number, created_at, slug, definition, updated_at, title_tag, meta_description';
+    const SEO_TOPIC_SELECT = 'id, chapter_id, name, slug, created_at, definition, updated_at, title_tag, meta_description';
     
     function createSlug(text) {
         return text
@@ -3270,6 +3351,177 @@ let seoDropdownInitialized = false;
         }
     }
 
+    // ============ ENTITY SEO METADATA (BOOKS / CHAPTERS / TOPICS) ============
+    // These column names must exist on books, chapters, and subtopics tables.
+    const ENTITY_META_CONFIG = {
+        book: { table: 'books', permission: 'edit_books', label: 'book' },
+        chapter: { table: 'chapters', permission: 'edit_chapters', label: 'chapter' },
+        topic: { table: 'subtopics', permission: 'edit_topics', label: 'topic' }
+    };
+    const ENTITY_META_FIELDS = {
+        title_tag: 'meta title',
+        meta_description: 'meta description'
+    };
+
+    function renderEntityMetaActions(entityType, entity) {
+        const config = ENTITY_META_CONFIG[entityType];
+        if (!config || !entity || !hasPermission(config.permission)) return '';
+
+        const entityId = Number(entity.id);
+        if (!Number.isInteger(entityId) || entityId <= 0) return '';
+
+        const renderFieldActions = (field, value, label) => {
+            const isSet = typeof value === 'string' && value.trim().length > 0;
+            const editOrAddButton = isSet
+                ? `<button type="button" class="entity-meta-btn" onclick="openEntityMetaEditor('${entityType}', ${entityId}, '${field}')">Edit ${label}</button>`
+                : `<button type="button" class="entity-meta-btn" onclick="openEntityMetaEditor('${entityType}', ${entityId}, '${field}')">+ Add ${label}</button>`;
+            const removeButton = isSet
+                ? `<button type="button" class="entity-meta-btn remove" onclick="removeEntityMeta('${entityType}', ${entityId}, '${field}')">Remove ${label}</button>`
+                : '';
+            return `<span class="inline-flex items-center gap-1">${editOrAddButton}${removeButton}</span>`;
+        };
+
+        return `
+            <div class="entity-meta-actions" aria-label="SEO metadata controls">
+                <span class="entity-meta-label">SEO:</span>
+                ${renderFieldActions('title_tag', entity.title_tag, 'title')}
+                ${renderFieldActions('meta_description', entity.meta_description, 'description')}
+            </div>`;
+    }
+
+    function getEntityMetaFieldValue(field) {
+        if (field === 'title_tag') return document.getElementById('entityMetaTitleInput').value.trim();
+        if (field === 'meta_description') return document.getElementById('entityMetaDescriptionInput').value.trim();
+        return '';
+    }
+
+    async function refreshEntityMetaList(entityType) {
+        if (entityType === 'book') {
+            booksCache = null;
+            await loadBooksCached();
+        } else if (entityType === 'chapter') {
+            await loadChaptersCached();
+        } else if (entityType === 'topic') {
+            subTopicsCache = {};
+            await loadSubTopicsCached();
+        }
+    }
+
+    window.openEntityMetaEditor = async function(entityType, id, field) {
+        const config = ENTITY_META_CONFIG[entityType];
+        if (!config || !Object.prototype.hasOwnProperty.call(ENTITY_META_FIELDS, field)) {
+            showToast('Invalid metadata field or content type', true);
+            return;
+        }
+        if (!hasPermission(config.permission)) {
+            showToast(`You do not have permission to edit ${config.label} metadata`, true);
+            return;
+        }
+
+        const heading = `${ENTITY_META_FIELDS[field].charAt(0).toUpperCase()}${ENTITY_META_FIELDS[field].slice(1)}`;
+        const { data, error } = await _supabase
+            .from(config.table)
+            .select(`id, ${field}`)
+            .eq('id', id)
+            .single();
+
+        if (error || !data) {
+            console.error('Could not load SEO metadata:', error);
+            showToast('Could not load this metadata value: ' + (error?.message || 'Record not found'), true);
+            return;
+        }
+
+        document.getElementById('entityMetaType').value = entityType;
+        document.getElementById('entityMetaId').value = id;
+        document.getElementById('entityMetaField').value = field;
+        document.getElementById('entityMetaModalHeading').textContent = `${data[field] ? 'Edit' : 'Add'} ${heading}`;
+        document.getElementById('entityMetaModalContext').textContent = `Editing ${config.label} SEO metadata`;
+
+        document.getElementById('entityMetaTitleWrap').classList.toggle('hidden', field !== 'title_tag');
+        document.getElementById('entityMetaDescriptionWrap').classList.toggle('hidden', field !== 'meta_description');
+        document.getElementById('entityMetaTitleInput').value = field === 'title_tag' ? (data[field] || '') : '';
+        document.getElementById('entityMetaDescriptionInput').value = field === 'meta_description' ? (data[field] || '') : '';
+        document.getElementById('entityMetaModal').classList.remove('hidden');
+
+        const input = field === 'title_tag'
+            ? document.getElementById('entityMetaTitleInput')
+            : document.getElementById('entityMetaDescriptionInput');
+        input.focus();
+    };
+
+    async function saveEntityMeta() {
+        const entityType = document.getElementById('entityMetaType').value;
+        const id = document.getElementById('entityMetaId').value;
+        const field = document.getElementById('entityMetaField').value;
+        const config = ENTITY_META_CONFIG[entityType];
+
+        if (!config || !Object.prototype.hasOwnProperty.call(ENTITY_META_FIELDS, field) || !id) {
+            showToast('Invalid metadata record', true);
+            return;
+        }
+        if (!hasPermission(config.permission)) {
+            showToast(`You do not have permission to edit ${config.label} metadata`, true);
+            return;
+        }
+
+        const value = getEntityMetaFieldValue(field);
+        if (!value) {
+            showToast('Enter a value before saving. Use Remove to clear an existing value.', true);
+            return;
+        }
+
+        const saveButton = document.getElementById('saveEntityMetaBtn');
+        saveButton.disabled = true;
+        saveButton.textContent = 'Saving...';
+        try {
+            const { error } = await _supabase
+                .from(config.table)
+                .update({ [field]: value, updated_at: new Date().toISOString() })
+                .eq('id', id);
+
+            if (error) throw error;
+
+            document.getElementById('entityMetaModal').classList.add('hidden');
+            showToast(`${ENTITY_META_FIELDS[field]} saved successfully`);
+            await refreshEntityMetaList(entityType);
+        } catch (error) {
+            console.error('Error saving SEO metadata:', error);
+            showToast('Error saving metadata: ' + error.message, true);
+        } finally {
+            saveButton.disabled = false;
+            saveButton.textContent = 'Save';
+        }
+    }
+
+    window.removeEntityMeta = async function(entityType, id, field) {
+        const config = ENTITY_META_CONFIG[entityType];
+        if (!config || !Object.prototype.hasOwnProperty.call(ENTITY_META_FIELDS, field)) {
+            showToast('Invalid metadata field or content type', true);
+            return;
+        }
+        if (!hasPermission(config.permission)) {
+            showToast(`You do not have permission to edit ${config.label} metadata`, true);
+            return;
+        }
+
+        const label = ENTITY_META_FIELDS[field];
+        if (!confirm(`Remove the ${label} from this ${config.label}?`)) return;
+
+        try {
+            const { error } = await _supabase
+                .from(config.table)
+                .update({ [field]: null, updated_at: new Date().toISOString() })
+                .eq('id', id);
+            if (error) throw error;
+
+            showToast(`${label.charAt(0).toUpperCase()}${label.slice(1)} removed`);
+            await refreshEntityMetaList(entityType);
+        } catch (error) {
+            console.error('Error removing SEO metadata:', error);
+            showToast('Error removing metadata: ' + error.message, true);
+        }
+    };
+
     // ============ CACHED BOOKS ============
     async function loadBooksCached() {
         const container = document.getElementById('booksList');
@@ -3319,12 +3571,15 @@ let seoDropdownInitialized = false;
         }
         
         container.innerHTML = filteredData.map(book => `
-            <div class="bg-gray-50 p-3 rounded-lg mb-2 flex justify-between items-center">
-                <div>
-                    <strong>${escapeHtml(book.title)}</strong> ${book.author ? `by ${escapeHtml(book.author)}` : ''}
-                    ${book.category ? `<span class="category-badge">${escapeHtml(book.category)}</span>` : ''}
+            <div class="bg-gray-50 p-3 rounded-lg mb-2 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                <div class="min-w-0 flex-1">
+                    <div>
+                        <strong>${escapeHtml(book.title)}</strong> ${book.author ? `by ${escapeHtml(book.author)}` : ''}
+                        ${book.category ? `<span class="category-badge">${escapeHtml(book.category)}</span>` : ''}
+                    </div>
+                    ${renderEntityMetaActions('book', book)}
                 </div>
-                <div class="flex gap-2">
+                <div class="flex gap-2 shrink-0">
                     <button onclick="openEditBookModal(${book.id}, '${escapeHtml(book.category || '')}', '${escapeHtml(book.title)}', '${escapeHtml(book.author || '')}')" class="text-blue-600 hover:text-blue-800">
                         <i class="fas fa-edit"></i>
                     </button>
@@ -3529,12 +3784,15 @@ async function updateBook() {
             const chapterDisplay = chapter.chapter_number ? `Ch ${chapter.chapter_number}: ` : '';
             const bookTitle = chapter.books?.title || 'Unknown';
             return `
-            <div class="bg-gray-50 p-3 rounded-lg mb-2 flex justify-between items-center">
-                <div>
-                    <strong>${chapterDisplay}${escapeHtml(chapter.name)}</strong>
-                    <span class="text-gray-600 text-sm ml-2">(${escapeHtml(bookTitle)})</span>
+            <div class="bg-gray-50 p-3 rounded-lg mb-2 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                <div class="min-w-0 flex-1">
+                    <div>
+                        <strong>${chapterDisplay}${escapeHtml(chapter.name)}</strong>
+                        <span class="text-gray-600 text-sm ml-2">(${escapeHtml(bookTitle)})</span>
+                    </div>
+                    ${renderEntityMetaActions('chapter', chapter)}
                 </div>
-                <div class="flex gap-2">
+                <div class="flex gap-2 shrink-0">
                     <button onclick="openEditChapterModal(${chapter.id}, '${escapeHtml(chapter.name)}', ${chapter.chapter_number || ''}, ${chapter.book_id})" class="text-blue-600 hover:text-blue-800">
                         <i class="fas fa-edit"></i>
                     </button>
@@ -3809,12 +4067,15 @@ async function updateChapter() {
             const bookTitle = topic.chapters?.books?.title || 'Unknown Book';
             const chapterDisplay = topic.chapters?.chapter_number ? `Ch ${topic.chapters.chapter_number}: ` : '';
             return `
-            <div class="bg-gray-50 p-3 rounded-lg mb-2 flex justify-between items-center">
-                <div>
-                    <strong>${escapeHtml(topic.name)}</strong>
-                    <span class="text-gray-600 text-sm ml-2">(${chapterDisplay}${escapeHtml(chapterName)} - ${escapeHtml(bookTitle)})</span>
+            <div class="bg-gray-50 p-3 rounded-lg mb-2 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                <div class="min-w-0 flex-1">
+                    <div>
+                        <strong>${escapeHtml(topic.name)}</strong>
+                        <span class="text-gray-600 text-sm ml-2">(${chapterDisplay}${escapeHtml(chapterName)} - ${escapeHtml(bookTitle)})</span>
+                    </div>
+                    ${renderEntityMetaActions('topic', topic)}
                 </div>
-                <div class="flex gap-2">
+                <div class="flex gap-2 shrink-0">
                     <button onclick="openEditSubTopicModal(${topic.id}, '${escapeHtml(topic.name)}', ${topic.chapter_id})" class="text-blue-600 hover:text-blue-800">
                         <i class="fas fa-edit"></i>
                     </button>
@@ -7053,7 +7314,7 @@ async function loadBooksForSeoDropdown() {
             // Fetch book details
             const { data: book, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', bookId)
                 .single();
             
@@ -7062,7 +7323,7 @@ async function loadBooksForSeoDropdown() {
             // Fetch chapters for this book
             const { data: chapters, error: chaptersError } = await _supabase
                 .from('chapters')
-                .select('*, books(title, slug)')
+                .select(SEO_CHAPTER_SELECT + ', books(title, slug)')
                 .eq('book_id', bookId)
                 .order('chapter_number', { ascending: true, nullsFirst: false });
             
@@ -7074,7 +7335,7 @@ async function loadBooksForSeoDropdown() {
                 const chapterIds = chapters.map(c => c.id);
                 const { data: topicsData, error: topicsError } = await _supabase
                     .from('subtopics')
-                    .select('*, chapters(book_id, name, chapter_number, slug, books(title, slug))')
+                    .select(SEO_TOPIC_SELECT + ', chapters(book_id, name, chapter_number, slug, books(title, slug))')
                     .in('chapter_id', chapterIds)
                     .order('chapter_id')
                     .order('name');
@@ -7854,7 +8115,8 @@ function initSeoBookDropdown() {
 
 function generateBookIndexPage(book, chapters, topics, questionStats, totalQuestions, chapterQuestionCounts, bookDifficultyStats) {
     var bookSlug = book.slug || createSlug(book.title);
-    var bookTitle = escapeHtml(book.title);
+    var rawBookTitle = String(book.title || '');
+    var bookTitle = escapeHtml(rawBookTitle);
     var bookAuthor = book.author ? escapeHtml(book.author) : '';
     var bookCategory = book.category ? escapeHtml(book.category) : '';
     
@@ -7961,7 +8223,7 @@ if (cleanBookDef) {
 } else {
     // 6. Fallback — same as current static text, also capped at 177
     var MAX_LEN = 177;
-    var fallback = 'Practice ' + bookTitle + ' MCQs chapter-wise. ' + chapterCount + ' chapters and ' + totalQs + ' questions available with ' + easyCount + ' easy, ' + mediumCount + ' medium, and ' + hardCount + ' hard difficulty questions. Perfect for exam preparation.';
+    var fallback = 'Practice ' + rawBookTitle + ' MCQs chapter-wise. ' + chapters.length + ' chapters and ' + totalQuestions + ' questions available with ' + easyCount + ' easy, ' + mediumCount + ' medium, and ' + hardCount + ' hard difficulty questions. Perfect for exam preparation.';
     if (fallback.length > MAX_LEN) {
         var truncated = fallback.substring(0, MAX_LEN - 1);
         var lastSpace = truncated.lastIndexOf(' ');
@@ -7974,8 +8236,13 @@ if (cleanBookDef) {
     }
 }
 
-// Sanitize quotes so the HTML attribute does not break
-metaDescription = metaDescription.replace(/"/g, '&quot;');
+// Use manually managed database metadata when present; otherwise keep the current defaults.
+var metaTitle = (typeof book.title_tag === 'string' ? book.title_tag.trim() : '') || (rawBookTitle + ' | BookMCQ');
+if (typeof book.meta_description === 'string' && book.meta_description.trim()) {
+    metaDescription = book.meta_description.trim();
+}
+var safeMetaTitle = escapeMetaTagValue(metaTitle);
+var safeMetaDescription = escapeMetaTagValue(metaDescription);
 
 var schemaData = {
     '@context': 'https://schema.org',
@@ -7992,14 +8259,14 @@ var schemaData = {
     '    <meta charset="UTF-8">\n' +
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">\n' +
     getGTMHeadCode() + '\n' +
-    '    <title>' + bookTitle + ' | BookMCQ</title>\n' +
-    '    <meta name="description" content="' + metaDescription + '">\n' +
+    '    <title>' + safeMetaTitle + '</title>\n' +
+    '    <meta name="description" content="' + safeMetaDescription + '">\n' +
     '    <meta name="keywords" content="' + bookTitle + ' MCQs, ' + bookTitle + ' questions, ' + bookTitle + ' practice, ' + bookTitle + ' exam preparation, ' + bookTitle + ' easy medium hard questions' + (bookCategory ? ', ' + bookCategory + ' MCQs' : '') + '">\n' +
     '    <meta name="robots" content="index, follow">\n' +
     '    <link rel="canonical" href="https://www.bookmcq.com/books/' + bookSlug + '">\n' +
     '    <meta property="og:url" content="https://www.bookmcq.com/books/' + bookSlug + '">\n' +
-    '    <meta property="og:title" content="' + bookTitle + ' | BookMCQ">\n' +
-    '    <meta property="og:description" content="' + metaDescription + '">\n' +
+    '    <meta property="og:title" content="' + safeMetaTitle + '">\n' +
+    '    <meta property="og:description" content="' + safeMetaDescription + '">\n' +
     '    <meta property="og:type" content="website">\n' +
     '    <meta name="theme-color" content="#7c3aed">\n' +
 '    <script type="application/ld+json">\n' + JSON.stringify(schemaData) + '\n' +
@@ -8457,7 +8724,8 @@ function generateChapterPage(book, chapter, chapterTopics, chapterQuestions, cha
     var bookSlug = book.slug || createSlug(book.title);
     var bookTitle = escapeHtml(book.title);
     var chapterSlug = chapter.slug || createSlug(chapter.name);
-    var chapterName = escapeHtml(chapter.name);
+    var rawChapterName = String(chapter.name || '');
+    var chapterName = escapeHtml(rawChapterName);
     var chapterDisplay = chapter.chapter_number ? chapter.chapter_number + '. ' : '';
     var totalQs = chapterQuestions.length;
     
@@ -8587,6 +8855,14 @@ if (cleanChapterDef) {
  
  
     
+    // Use manually managed database metadata when present; otherwise keep the current defaults.
+    var metaTitle = (typeof chapter.title_tag === 'string' ? chapter.title_tag.trim() : '') || (rawChapterName + ' | BookMCQ');
+    if (typeof chapter.meta_description === 'string' && chapter.meta_description.trim()) {
+        metaDescription = chapter.meta_description.trim();
+    }
+    var safeMetaTitle = escapeMetaTagValue(metaTitle);
+    var safeMetaDescription = escapeMetaTagValue(metaDescription);
+
     var schemaData = {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
@@ -8605,14 +8881,14 @@ if (cleanChapterDef) {
     '    <meta charset="UTF-8">\n' +
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">\n' +
     getGTMHeadCode() + '\n' +
-    '    <title>' + chapterName + ' | BookMCQ</title>\n' +
-    '    <meta name="description" content="' + metaDescription + '">\n' +
+    '    <title>' + safeMetaTitle + '</title>\n' +
+    '    <meta name="description" content="' + safeMetaDescription + '">\n' +
     '    <meta name="keywords" content="' + chapterName + ' MCQs, ' + bookTitle + ' ' + chapterName + ' questions, ' + chapterName + ' practice, ' + bookTitle + ' chapter ' + (chapter.chapter_number || '') + ', ' + chapterName + ' easy medium hard">\n' +
     '    <meta name="robots" content="index, follow">\n' +
     '    <link rel="canonical" href="https://www.bookmcq.com/books/' + bookSlug + '/' + chapterSlug + '">\n' +
     '    <meta property="og:url" content="https://www.bookmcq.com/books/' + bookSlug + '/' + chapterSlug + '">\n' +
-    '    <meta property="og:title" content="' + chapterName + ' | BookMCQ">\n' +
-    '    <meta property="og:description" content="' + metaDescription + '">\n' +
+    '    <meta property="og:title" content="' + safeMetaTitle + '">\n' +
+    '    <meta property="og:description" content="' + safeMetaDescription + '">\n' +
     '    <meta property="og:type" content="website">\n' +
     '    <meta name="theme-color" content="#7c3aed">\n' +
     '    <script type="application/ld+json">\n' + JSON.stringify(schemaData) + '\n' +
@@ -9148,7 +9424,8 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
     var bookTitle = escapeHtml(book.title);
     var chapterSlug = chapter.slug || createSlug(chapter.name);
     var topicSlug = topic.slug || createSlug(topic.name);
-    var topicName = escapeHtml(topic.name);
+    var rawTopicName = String(topic.name || '');
+    var topicName = escapeHtml(rawTopicName);
     var chapterName = escapeHtml(chapter.name);
     var chapterDisplay = chapter.chapter_number ? chapter.chapter_number + '. ' : '';
     var totalQs = topicQuestions.length;
@@ -9432,7 +9709,7 @@ var questionText = renderQuestionTextWithSVG(q.question_text);
     
     var lastUpdated = new Date().toISOString().split('T')[0];
     
-    var seoTitle = topicName + ' | BookMCQ';
+    var seoTitle = rawTopicName + ' | BookMCQ';
     
     
     // Use topic definition as meta description (strip HTML tags, trim to ~160 chars)
@@ -9483,6 +9760,14 @@ if (cleanDefinition) {
     }
 }
 
+    // Use manually managed database metadata when present; otherwise keep the current defaults.
+    seoTitle = (typeof topic.title_tag === 'string' ? topic.title_tag.trim() : '') || seoTitle;
+    if (typeof topic.meta_description === 'string' && topic.meta_description.trim()) {
+        metaDescription = topic.meta_description.trim();
+    }
+    var safeSeoTitle = escapeMetaTagValue(seoTitle);
+    var safeMetaDescription = escapeMetaTagValue(metaDescription);
+
     var schemaData = {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
@@ -9502,14 +9787,14 @@ if (cleanDefinition) {
 '  <meta charset="UTF-8">\n' +
 '  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">\n' +
     getGTMHeadCode() + '\n' +
-'  <title>' + seoTitle + '</title>\n' +
-'  <meta name="description" content="' + escapeHtml(metaDescription) + '">\n' +
+'  <title>' + safeSeoTitle + '</title>\n' +
+'  <meta name="description" content="' + safeMetaDescription + '">\n' +
 '  <meta name="keywords" content="' + topicName + ' MCQs, ' + bookTitle + ' ' + topicName + ' questions, ' + topicName + ' practice, ' + bookTitle + ' topics, ' + topicName + ' easy medium hard">\n' +
 '  <meta name="robots" content="index, follow">\n' +
 '  <link rel="canonical" href="https://www.bookmcq.com/books/' + bookSlug + '/' + chapterSlug + '/topics/' + topicSlug + '">\n' +
 '  <meta property="og:url" content="https://www.bookmcq.com/books/' + bookSlug + '/' + chapterSlug + '/topics/' + topicSlug + '">\n' +
-'  <meta property="og:title" content="' + topicName + ' | BookMCQ">\n' +
-'  <meta property="og:description" content="' +escapeHtml(metaDescription) +'">\n' +
+'  <meta property="og:title" content="' + safeSeoTitle + '">\n' +
+'  <meta property="og:description" content="' + safeMetaDescription +'">\n' +
 '  <meta property="og:type" content="website">\n' +
 '  <meta name="theme-color" content="#7c3aed">\n' +
 '  <script type="application/ld+json">\n' + JSON.stringify(schemaData) + '\n' +
@@ -10419,7 +10704,7 @@ async function deploySelectedBooks() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', parseInt(book.id))
                 .single();
             
@@ -10427,7 +10712,7 @@ async function deploySelectedBooks() {
             
             const { data: chapters, error: chaptersError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('book_id', parseInt(book.id))
                 .order('chapter_number', { ascending: true });
             
@@ -10438,7 +10723,7 @@ async function deploySelectedBooks() {
                 const chapterIds = chapters.map(c => c.id);
                 const { data: topicsData, error: topicsError } = await _supabase
                     .from('subtopics')
-                    .select('*')
+                    .select(SEO_TOPIC_SELECT)
                     .in('chapter_id', chapterIds);
                 
                 if (!topicsError) topics = topicsData || [];
@@ -10525,7 +10810,7 @@ async function deployAllBooks() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', book.id)
                 .single();
             
@@ -10533,7 +10818,7 @@ async function deployAllBooks() {
             
             const { data: chapters, error: chaptersError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('book_id', book.id)
                 .order('chapter_number', { ascending: true });
             
@@ -10544,7 +10829,7 @@ async function deployAllBooks() {
                 const chapterIds = chapters.map(c => c.id);
                 const { data: topicsData, error: topicsError } = await _supabase
                     .from('subtopics')
-                    .select('*')
+                    .select(SEO_TOPIC_SELECT)
                     .in('chapter_id', chapterIds);
                 
                 if (!topicsError) topics = topicsData || [];
@@ -10638,7 +10923,7 @@ async function deploySelectedChapters() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('slug', chapter.bookSlug)
                 .single();
             
@@ -10646,7 +10931,7 @@ async function deploySelectedChapters() {
             
             const { data: chapterData, error: chapterError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('id', parseInt(chapter.id))
                 .single();
             
@@ -10654,7 +10939,7 @@ async function deploySelectedChapters() {
             
             const { data: topics, error: topicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('chapter_id', parseInt(chapter.id));
             
             if (topicsError) throw topicsError;
@@ -10754,7 +11039,7 @@ async function deployAllChapters() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', parseInt(bookId))
                 .single();
             
@@ -10762,7 +11047,7 @@ async function deployAllChapters() {
             
             const { data: chapterData, error: chapterError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('id', chapter.id)
                 .single();
             
@@ -10770,7 +11055,7 @@ async function deployAllChapters() {
             
             const { data: topics, error: topicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('chapter_id', chapter.id);
             
             if (topicsError) throw topicsError;
@@ -10866,7 +11151,7 @@ async function deploySelectedTopics() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('slug', topic.bookSlug)
                 .single();
             
@@ -10874,7 +11159,7 @@ async function deploySelectedTopics() {
             
             const { data: chapterData, error: chapterError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('slug', topic.chapterSlug)
                 .eq('book_id', bookData.id)
                 .single();
@@ -10883,7 +11168,7 @@ async function deploySelectedTopics() {
             
             const { data: topicData, error: topicError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('id', parseInt(topic.id))
                 .single();
             
@@ -10893,7 +11178,7 @@ async function deploySelectedTopics() {
             
             const { data: allTopics, error: allTopicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('chapter_id', chapterData.id);
             
             if (allTopicsError) throw allTopicsError;
@@ -10995,7 +11280,7 @@ async function deployAllTopics() {
         try {
             const { data: bookData, error: bookError } = await _supabase
                 .from('books')
-                .select('*')
+                .select(SEO_BOOK_SELECT)
                 .eq('id', parseInt(bookId))
                 .single();
             
@@ -11003,7 +11288,7 @@ async function deployAllTopics() {
             
             const { data: chapterData, error: chapterError } = await _supabase
                 .from('chapters')
-                .select('*')
+                .select(SEO_CHAPTER_SELECT)
                 .eq('id', parseInt(chapterId))
                 .single();
             
@@ -11011,7 +11296,7 @@ async function deployAllTopics() {
             
             const { data: topicData, error: topicError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('id', topic.id)
                 .single();
             
@@ -11021,7 +11306,7 @@ async function deployAllTopics() {
             
             const { data: allTopicsInChapter, error: allTopicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .eq('chapter_id', parseInt(chapterId));
             
             if (allTopicsError) throw allTopicsError;
@@ -11228,9 +11513,9 @@ async function loadDeployBookSelector() {
         try {
             // Fetch all data
             const [booksRes, chaptersRes, topicsRes, questionsRes] = await Promise.all([
-                _supabase.from('books').select('*'),
-                _supabase.from('chapters').select('*, books(*)'),
-                _supabase.from('subtopics').select('*, chapters(*)'),
+                _supabase.from('books').select(SEO_BOOK_SELECT),
+                _supabase.from('chapters').select(SEO_CHAPTER_SELECT + ', books(' + SEO_BOOK_SELECT + ')'),
+                _supabase.from('subtopics').select(SEO_TOPIC_SELECT + ', chapters(' + SEO_CHAPTER_SELECT + ')'),
                 _supabase.from('questions').select('*, chapters(*), subtopics(*)')
             ]);
             
@@ -11715,9 +12000,9 @@ async function deployAllPages() {
     try {
         // Fetch all data
         const [booksRes, chaptersRes, topicsRes, questionsRes] = await Promise.all([
-            _supabase.from('books').select('*'),
-            _supabase.from('chapters').select('*, books(*)'),
-            _supabase.from('subtopics').select('*, chapters(*)'),
+            _supabase.from('books').select(SEO_BOOK_SELECT),
+            _supabase.from('chapters').select(SEO_CHAPTER_SELECT + ', books(' + SEO_BOOK_SELECT + ')'),
+            _supabase.from('subtopics').select(SEO_TOPIC_SELECT + ', chapters(' + SEO_CHAPTER_SELECT + ')'),
             _supabase.from('questions').select('*, chapters(*), subtopics(*)')
         ]);
         
@@ -11908,7 +12193,7 @@ async function deployEntireBook() {
         // 1. Fetch book data
         const { data: book, error: bookError } = await _supabase
             .from('books')
-            .select('*')
+            .select(SEO_BOOK_SELECT)
             .eq('id', parseInt(bookId))
             .single();
         
@@ -11917,7 +12202,7 @@ async function deployEntireBook() {
         // 2. Fetch chapters
         const { data: chapters, error: chaptersError } = await _supabase
             .from('chapters')
-            .select('*')
+            .select(SEO_CHAPTER_SELECT)
             .eq('book_id', parseInt(bookId))
             .order('chapter_number', { ascending: true });
         
@@ -11932,7 +12217,7 @@ async function deployEntireBook() {
             const chapterIds = chapters.map(c => c.id);
             const { data: topicsData, error: topicsError } = await _supabase
                 .from('subtopics')
-                .select('*')
+                .select(SEO_TOPIC_SELECT)
                 .in('chapter_id', chapterIds)
                 .order('chapter_id')
                 .order('name');
@@ -12402,6 +12687,16 @@ document.getElementById('closeChapterModal').addEventListener('click', () => {
         document.getElementById('closeSubTopicModal').addEventListener('click', () => {
              document.getElementById('editSubTopicModal').classList.add('hidden');
              document.getElementById('editSubTopicDefinition').value = '';
+        });
+
+        document.getElementById('saveEntityMetaBtn').addEventListener('click', saveEntityMeta);
+        document.getElementById('closeEntityMetaBtn').addEventListener('click', () => {
+            document.getElementById('entityMetaModal').classList.add('hidden');
+        });
+        document.getElementById('entityMetaModal').addEventListener('click', (event) => {
+            if (event.target.id === 'entityMetaModal') {
+                document.getElementById('entityMetaModal').classList.add('hidden');
+            }
         });
         
         document.getElementById('updateCategoryBtn').addEventListener('click', updateCategory);
