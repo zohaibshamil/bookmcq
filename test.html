@@ -3353,7 +3353,7 @@ let seoDropdownInitialized = false;
         topic: { table: 'subtopics', permission: 'edit_topics', label: 'topic' }
     };
     const ENTITY_META_FIELDS = {
-        meta_title: 'meta title',
+        title_tag: 'meta title',
         meta_description: 'meta description'
     };
 
@@ -3378,13 +3378,13 @@ let seoDropdownInitialized = false;
         return `
             <div class="entity-meta-actions" aria-label="SEO metadata controls">
                 <span class="entity-meta-label">SEO:</span>
-                ${renderFieldActions('meta_title', entity.meta_title, 'title')}
+                ${renderFieldActions('title_tag', entity.title_tag, 'title')}
                 ${renderFieldActions('meta_description', entity.meta_description, 'description')}
             </div>`;
     }
 
     function getEntityMetaFieldValue(field) {
-        if (field === 'meta_title') return document.getElementById('entityMetaTitleInput').value.trim();
+        if (field === 'title_tag') return document.getElementById('entityMetaTitleInput').value.trim();
         if (field === 'meta_description') return document.getElementById('entityMetaDescriptionInput').value.trim();
         return '';
     }
@@ -3431,13 +3431,13 @@ let seoDropdownInitialized = false;
         document.getElementById('entityMetaModalHeading').textContent = `${data[field] ? 'Edit' : 'Add'} ${heading}`;
         document.getElementById('entityMetaModalContext').textContent = `Editing ${config.label} SEO metadata`;
 
-        document.getElementById('entityMetaTitleWrap').classList.toggle('hidden', field !== 'meta_title');
+        document.getElementById('entityMetaTitleWrap').classList.toggle('hidden', field !== 'title_tag');
         document.getElementById('entityMetaDescriptionWrap').classList.toggle('hidden', field !== 'meta_description');
-        document.getElementById('entityMetaTitleInput').value = field === 'meta_title' ? (data[field] || '') : '';
+        document.getElementById('entityMetaTitleInput').value = field === 'title_tag' ? (data[field] || '') : '';
         document.getElementById('entityMetaDescriptionInput').value = field === 'meta_description' ? (data[field] || '') : '';
         document.getElementById('entityMetaModal').classList.remove('hidden');
 
-        const input = field === 'meta_title'
+        const input = field === 'title_tag'
             ? document.getElementById('entityMetaTitleInput')
             : document.getElementById('entityMetaDescriptionInput');
         input.focus();
@@ -3470,7 +3470,7 @@ let seoDropdownInitialized = false;
         try {
             const { error } = await _supabase
                 .from(config.table)
-                .update({ [field]: value })
+                .update({ [field]: value, updated_at: new Date().toISOString() })
                 .eq('id', id);
 
             if (error) throw error;
@@ -3504,7 +3504,7 @@ let seoDropdownInitialized = false;
         try {
             const { error } = await _supabase
                 .from(config.table)
-                .update({ [field]: null })
+                .update({ [field]: null, updated_at: new Date().toISOString() })
                 .eq('id', id);
             if (error) throw error;
 
@@ -8230,7 +8230,7 @@ if (cleanBookDef) {
 }
 
 // Use manually managed database metadata when present; otherwise keep the current defaults.
-var metaTitle = (book.meta_title || '').trim() || (bookTitle + ' | BookMCQ');
+var metaTitle = (book.title_tag || '').trim() || (bookTitle + ' | BookMCQ');
 if (typeof book.meta_description === 'string' && book.meta_description.trim()) {
     metaDescription = book.meta_description.trim();
 }
@@ -8848,7 +8848,7 @@ if (cleanChapterDef) {
  
     
     // Use manually managed database metadata when present; otherwise keep the current defaults.
-    var metaTitle = (chapter.meta_title || '').trim() || (chapterName + ' | BookMCQ');
+    var metaTitle = (chapter.title_tag || '').trim() || (chapterName + ' | BookMCQ');
     if (typeof chapter.meta_description === 'string' && chapter.meta_description.trim()) {
         metaDescription = chapter.meta_description.trim();
     }
@@ -9752,7 +9752,7 @@ if (cleanDefinition) {
 }
 
     // Use manually managed database metadata when present; otherwise keep the current defaults.
-    seoTitle = (topic.meta_title || '').trim() || seoTitle;
+    seoTitle = (topic.title_tag || '').trim() || seoTitle;
     if (typeof topic.meta_description === 'string' && topic.meta_description.trim()) {
         metaDescription = topic.meta_description.trim();
     }
