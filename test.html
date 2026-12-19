@@ -9519,8 +9519,8 @@ function getGTMBodyCode() {
     '<!-- End Google Tag Manager (noscript) -->';
 }
 
-// ✅ UPDATED: generateTopicPage with full SEO fixes
-// ✅ FINAL CORRECTED: generateTopicPage with Explanations
+
+// ✅ UPDATED: generateTopicPage with Author Attribution and Database Last Updated
 function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficultyStats, allBookTopics, optionsMap) {
     var bookSlug = book.slug || createSlug(book.title);
     var bookTitle = escapeHtml(book.title);
@@ -9531,16 +9531,49 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
     var chapterName = escapeHtml(chapter.name);
     var chapterDisplay = chapter.chapter_number ? chapter.chapter_number + '. ' : '';
     var totalQs = topicQuestions.length;
-    
+
     var easyCount = topicDifficultyStats?.easy || 0;
     var mediumCount = topicDifficultyStats?.medium || 0;
     var hardCount = topicDifficultyStats?.hard || 0;
-    
+
+    // ===== LAST UPDATED: USE SUBTOPICS DATABASE DATE =====
+    var lastUpdatedISO = '';
+    var lastUpdatedHtml = '';
+
+    if (topic.updated_at) {
+        var dateMatch = String(topic.updated_at).match(/^(\d{4}-\d{2}-\d{2})/);
+
+        if (dateMatch) {
+            var candidateDate = dateMatch[1];
+            var parsedDate = new Date(candidateDate + 'T00:00:00Z');
+
+            if (
+                !isNaN(parsedDate.getTime()) &&
+                parsedDate.toISOString().slice(0, 10) === candidateDate
+            ) {
+                lastUpdatedISO = candidateDate;
+
+                var updatedAtDisplay = parsedDate.toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                    timeZone: 'UTC'
+                });
+
+                lastUpdatedHtml =
+                    '<div class="last-updated">' +
+                    '<time datetime="' + lastUpdatedISO + '">' +
+                    'Last updated: ' + updatedAtDisplay +
+                    '</time></div>';
+            }
+        }
+    }
+
     // ===== NAVIGATION: Find Previous and Next Topics =====
     var sortedTopics = allBookTopics.sort(function(a, b) {
         return a.id - b.id;
     });
-    
+
     var currentIndex = -1;
     for (var i = 0; i < sortedTopics.length; i++) {
         if (sortedTopics[i].id === topic.id) {
@@ -9548,14 +9581,14 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
             break;
         }
     }
-    
+
     var prevTopic = (currentIndex > 0) ? sortedTopics[currentIndex - 1] : null;
     var nextTopic = (currentIndex < sortedTopics.length - 1) ? sortedTopics[currentIndex + 1] : null;
-    
-    // ===== Generate Navigation HTML (EXACT deepseek style with full labels) =====
+
+    // ===== Generate Navigation HTML =====
     function generateNavHtml(prev, next, bookSlug, chapterSlug) {
         var html = '<div class="nav-container">';
-        
+
         // Previous link
         if (prev) {
             var prevSlug = prev.slug || createSlug(prev.name);
@@ -9568,8 +9601,7 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
         } else {
             html += '<span class="nav-disabled"><span class="arrow">←</span> <span class="label">Previous Topic</span></span>';
         }
-        
-        
+
         // Next link
         if (next) {
             var nextSlug = next.slug || createSlug(next.name);
@@ -9582,19 +9614,18 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
         } else {
             html += '<span class="nav-disabled"><span class="label">Next Topic</span> <span class="arrow">→</span></span>';
         }
-        
+
         html += '</div>';
         return html;
     }
-    
+
     var navHtml = generateNavHtml(prevTopic, nextTopic, bookSlug, chapterSlug);
-    
+
     // ===== Definition HTML =====
     var definitionHtml = '';
     var topicDefinition = topic.definition || '';
-    
+
     if (topicDefinition) {
-        // Process definition - keep math as plain text (no MathJax)
         var processedDefinition = topicDefinition.replace(/\n/g, '<br>');
         definitionHtml = `
             <div style="margin: 8px 0 12px;">
@@ -9609,151 +9640,145 @@ function generateTopicPage(book, chapter, topic, topicQuestions, topicDifficulty
         `;
     }
 
+    // ===== SAFE SVG RENDERING INSIDE MCQ QUESTIONS =====
+    function sanitizeQuestionSVG(svgMarkup) {
+        var parser = new DOMParser();
+        var doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
+        var svg = doc.documentElement;
 
-// ===== SAFE SVG RENDERING INSIDE MCQ QUESTIONS =====
-function sanitizeQuestionSVG(svgMarkup) {
-    var parser = new DOMParser();
-    var doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
-    var svg = doc.documentElement;
-
-    // Reject malformed SVG
-    if (
-        !svg ||
-        svg.localName.toLowerCase() !== 'svg' ||
-        doc.getElementsByTagName('parsererror').length > 0
-    ) {
-        return escapeHtmlPreserveMath(svgMarkup);
-    }
-
-    // Only allow safe SVG elements
-    var allowedTags = new Set([
-        'svg', 'g', 'path', 'circle', 'rect', 'line',
-        'ellipse', 'polyline', 'polygon', 'text', 'tspan',
-        'defs', 'lineargradient', 'radialgradient', 'stop',
-        'title', 'desc', 'clippath', 'mask', 'marker'
-    ]);
-
-    // Only allow safe SVG attributes
-    var allowedAttributes = new Set([
-        'xmlns', 'viewbox', 'width', 'height',
-        'role', 'aria-label', 'aria-labelledby',
-        'fill', 'stroke', 'stroke-width',
-        'stroke-dasharray', 'stroke-linecap',
-        'stroke-linejoin', 'fill-opacity',
-        'stroke-opacity', 'opacity',
-        'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry',
-        'd', 'points', 'font-family', 'font-size',
-        'font-weight', 'text-anchor',
-        'offset', 'stop-color', 'stop-opacity',
-        'id', 'transform', 'gradientunits',
-        'gradienttransform', 'preserveaspectratio',
-        'class'
-    ]);
-
-    function cleanElement(element) {
-
-        // Remove unsupported elements
-        Array.from(element.children).forEach(function(child) {
-            var tag = child.localName.toLowerCase();
-
-            if (!allowedTags.has(tag)) {
-                child.remove();
-            } else {
-                cleanElement(child);
-            }
-        });
-
-        // Remove unsafe attributes
-        Array.from(element.attributes).forEach(function(attr) {
-            var name = attr.name.toLowerCase();
-            var value = attr.value.trim();
-
-            if (
-                !allowedAttributes.has(name) ||
-                name.indexOf('on') === 0 ||
-                /javascript:|data:|expression\s*\(/i.test(value)
-            ) {
-                element.removeAttribute(attr.name);
-                return;
-            }
-
-            // Remove inline styles; responsive styling is handled by CSS
-            if (name === 'style') {
-                element.removeAttribute(attr.name);
-                return;
-            }
-
-            // Allow only local SVG references, never external URLs
-            if (
-                (name === 'fill' || name === 'stroke') &&
-                /url\s*\(/i.test(value) &&
-                !/^url\(\s*#[-\w]+\s*\)$/i.test(value)
-            ) {
-                element.removeAttribute(attr.name);
-            }
-        });
-    }
-
-    cleanElement(svg);
-
-    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-
-    return new XMLSerializer().serializeToString(svg);
-}
-
-
-// ===== PRESERVE NORMAL TEXT AND RENDER SVG AS HTML =====
-function renderQuestionTextWithSVG(questionText) {
-
-    var parts = String(questionText || '').split(
-        /(<svg\b[\s\S]*?<\/svg\s*>)/gi
-    );
-
-    return parts.map(function(part) {
-
-        if (/^<svg\b/i.test(part.trim())) {
-            return sanitizeQuestionSVG(part);
+        // Reject malformed SVG
+        if (
+            !svg ||
+            svg.localName.toLowerCase() !== 'svg' ||
+            doc.getElementsByTagName('parsererror').length > 0
+        ) {
+            return escapeHtmlPreserveMath(svgMarkup);
         }
 
-        // Keep normal text and mathematical expressions safely escaped
-        return escapeHtmlPreserveMath(part);
+        // Only allow safe SVG elements
+        var allowedTags = new Set([
+            'svg', 'g', 'path', 'circle', 'rect', 'line',
+            'ellipse', 'polyline', 'polygon', 'text', 'tspan',
+            'defs', 'lineargradient', 'radialgradient', 'stop',
+            'title', 'desc', 'clippath', 'mask', 'marker'
+        ]);
 
-    }).join('');
-}
+        // Only allow safe SVG attributes
+        var allowedAttributes = new Set([
+            'xmlns', 'viewbox', 'width', 'height',
+            'role', 'aria-label', 'aria-labelledby',
+            'fill', 'stroke', 'stroke-width',
+            'stroke-dasharray', 'stroke-linecap',
+            'stroke-linejoin', 'fill-opacity',
+            'stroke-opacity', 'opacity',
+            'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry',
+            'd', 'points', 'font-family', 'font-size',
+            'font-weight', 'text-anchor',
+            'offset', 'stop-color', 'stop-opacity',
+            'id', 'transform', 'gradientunits',
+            'gradienttransform', 'preserveaspectratio',
+            'class'
+        ]);
 
- 
+        function cleanElement(element) {
+            // Remove unsupported elements
+            Array.from(element.children).forEach(function(child) {
+                var tag = child.localName.toLowerCase();
+
+                if (!allowedTags.has(tag)) {
+                    child.remove();
+                } else {
+                    cleanElement(child);
+                }
+            });
+
+            // Remove unsafe attributes
+            Array.from(element.attributes).forEach(function(attr) {
+                var name = attr.name.toLowerCase();
+                var value = attr.value.trim();
+
+                if (
+                    !allowedAttributes.has(name) ||
+                    name.indexOf('on') === 0 ||
+                    /javascript:|data:|expression\s*\(/i.test(value)
+                ) {
+                    element.removeAttribute(attr.name);
+                    return;
+                }
+
+                // Remove inline styles; responsive styling is handled by CSS
+                if (name === 'style') {
+                    element.removeAttribute(attr.name);
+                    return;
+                }
+
+                // Allow only local SVG references, never external URLs
+                if (
+                    (name === 'fill' || name === 'stroke') &&
+                    /url\s*\(/i.test(value) &&
+                    !/^url\(\s*#[-\w]+\s*\)$/i.test(value)
+                ) {
+                    element.removeAttribute(attr.name);
+                }
+            });
+        }
+
+        cleanElement(svg);
+
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+
+        return new XMLSerializer().serializeToString(svg);
+    }
+
+    // ===== PRESERVE NORMAL TEXT AND RENDER SVG AS HTML =====
+    function renderQuestionTextWithSVG(questionText) {
+        var parts = String(questionText || '').split(
+            /(<svg\b[\s\S]*?<\/svg\s*>)/gi
+        );
+
+        return parts.map(function(part) {
+            if (/^<svg\b/i.test(part.trim())) {
+                return sanitizeQuestionSVG(part);
+            }
+
+            // Keep normal text and mathematical expressions safely escaped
+            return escapeHtmlPreserveMath(part);
+        }).join('');
+    }
+
     // ===== MCQs HTML =====
     var fullMcqsHtml = '';
+
     if (topicQuestions.length > 0) {
         fullMcqsHtml = '<div style="margin:12px 0;">';
         fullMcqsHtml += `<h3 style="font-size:1.1rem; color:#1e293b; margin-bottom:10px;">📝 All ${topicName} MCQs</h3>`;
-        
+
         topicQuestions.forEach(function(q, idx) {
             var opts = optionsMap[q.id] || ['', '', '', ''];
             var correctIndex = q.correct_answer !== undefined ? q.correct_answer : 0;
             var optionLabels = ['A', 'B', 'C', 'D'];
-            
-// Preserve math and render sanitized inline SVG diagrams
-var questionText = renderQuestionTextWithSVG(q.question_text);
+
+            // Preserve math and render sanitized inline SVG diagrams
+            var questionText = renderQuestionTextWithSVG(q.question_text);
             var opt0 = escapeHtmlPreserveMath(opts[0] || '');
             var opt1 = escapeHtmlPreserveMath(opts[1] || '');
             var opt2 = escapeHtmlPreserveMath(opts[2] || '');
             var opt3 = escapeHtmlPreserveMath(opts[3] || '');
-            
+
             var explanationText = q.explanation ? escapeHtmlPreserveMath(q.explanation) : null;
-            
+
             fullMcqsHtml += '<div class="q-block">';
             fullMcqsHtml += '<p class="q-text">Q' + (idx + 1) + '. ' + questionText + '</p>';
-            
+
             fullMcqsHtml += '<div class="options-grid">';
-            
+
             var optData = [
                 { label: 'A', text: opt0, isCorrect: (0 === correctIndex) },
                 { label: 'B', text: opt1, isCorrect: (1 === correctIndex) },
                 { label: 'C', text: opt2, isCorrect: (2 === correctIndex) },
                 { label: 'D', text: opt3, isCorrect: (3 === correctIndex) }
             ];
-            
+
             optData.forEach(function(opt) {
                 var bgClass = opt.isCorrect ? 'opt-correct' : '';
                 var icon = opt.isCorrect ? ' ✅' : '';
@@ -9762,12 +9787,12 @@ var questionText = renderQuestionTextWithSVG(q.question_text);
                 fullMcqsHtml += '<span class="text">' + opt.text + icon + '</span>';
                 fullMcqsHtml += '</div>';
             });
-            
+
             fullMcqsHtml += '</div>';
-            
+
             var difficultyLabel = q.difficulty || 'Medium';
             fullMcqsHtml += '<div class="diff-tag">💡 Difficulty: ' + difficultyLabel + ' | ✅ Correct: ' + optionLabels[correctIndex] + '</div>';
-            
+
             if (explanationText) {
                 fullMcqsHtml += `
                     <div class="explanation">
@@ -9775,32 +9800,39 @@ var questionText = renderQuestionTextWithSVG(q.question_text);
                     </div>
                 `;
             }
-            
+
             fullMcqsHtml += '</div>';
         });
-        
+
         fullMcqsHtml += '</div>';
     }
-    
+
     // ===== Related Topics =====
     var relatedTopicsHtml = '';
+
     if (allBookTopics && allBookTopics.length > 1) {
-        var otherTopics = allBookTopics.filter(function(t) { return t.id !== topic.id; }).slice(0, 5);
+        var otherTopics = allBookTopics.filter(function(t) {
+            return t.id !== topic.id;
+        }).slice(0, 5);
+
         if (otherTopics.length > 0) {
             relatedTopicsHtml = '<div style="margin:12px 0;">';
             relatedTopicsHtml += '<h3 style="font-size:1rem; color:#1e293b;">🔗 Related Topics (MCQs)</h3>';
             relatedTopicsHtml += '<div class="topic-pills">';
+
             otherTopics.forEach(function(t) {
                 var tSlug = t.slug || createSlug(t.name);
                 var tName = escapeHtml(t.name);
                 relatedTopicsHtml += '<a href="/books/' + bookSlug + '/' + chapterSlug + '/topics/' + tSlug + '">📝 ' + tName + ' MCQs</a>';
             });
+
             relatedTopicsHtml += '</div></div>';
         }
     }
-    
+
     // ===== Difficulty Stats =====
     var difficultyHtml = '';
+
     if (easyCount > 0 || mediumCount > 0 || hardCount > 0) {
         difficultyHtml = '<div class="badge-grid">';
         difficultyHtml += '<div class="badge-item" style="background:#dcfce7; border-color:#86efac;"><div class="num" style="color:#000000;">' + easyCount + '</div><div class="lbl" style="font-weight:700; color:#000000;">Easy</div></div>';
@@ -9808,81 +9840,105 @@ var questionText = renderQuestionTextWithSVG(q.question_text);
         difficultyHtml += '<div class="badge-item" style="background:#fee2e2; border-color:#fca5a5;"><div class="num" style="color:#000000;">' + hardCount + '</div><div class="lbl" style="font-weight:700; color:#000000;">Hard</div></div>';
         difficultyHtml += '</div>';
     }
-    
-    var lastUpdated = new Date().toISOString().split('T')[0];
-    
+
+    // ===== SEO METADATA =====
     var seoTitle = rawTopicName + ' | BookMCQ';
-    
-    
+
     // Use topic definition as meta description (strip HTML tags, trim to ~160 chars)
-var rawDefinition = topic.definition || '';
-var cleanDefinition = rawDefinition
-    .replace(/<h2\b[^>]*>[\s\S]*?<\/h2>/gi, ' ')
-    .replace(/<[^>]*>/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+    var rawDefinition = topic.definition || '';
+    var cleanDefinition = rawDefinition
+        .replace(/<h2\b[^>]*>[\s\S]*?<\/h2>/gi, ' ')
+        .replace(/<[^>]*>/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
 
-var metaDescription;
-if (cleanDefinition) {
-    // 1. Strip "Definition:" prefix
-    var cleanText = cleanDefinition.replace(/^definition:\s*/i, '').trim();
+    var metaDescription;
 
-    // 2. Split into sentences
-    var sentences = cleanText.match(/[^.!?]+[.!?]+/g) || [cleanText];
+    if (cleanDefinition) {
+        // Strip "Definition:" prefix
+        var cleanText = cleanDefinition.replace(/^definition:\s*/i, '').trim();
 
-    // 3. Take the first sentence
-    var firstSentence = sentences[0].trim();
+        // Split into sentences
+        var sentences = cleanText.match(/[^.!?]+[.!?]+/g) || [cleanText];
 
-    // 4. Hard cap at 177 characters total
-    var MAX_LEN = 177;
-    if (firstSentence.length > MAX_LEN) {
-        // Reserve 1 char for the ellipsis
-        var truncated = firstSentence.substring(0, MAX_LEN - 1);
-        var lastSpace = truncated.lastIndexOf(' ');
-        if (lastSpace > 120) {
-            truncated = truncated.substring(0, lastSpace);
+        // Take the first sentence
+        var firstSentence = sentences[0].trim();
+
+        // Hard cap at 177 characters
+        var MAX_LEN = 177;
+
+        if (firstSentence.length > MAX_LEN) {
+            var truncated = firstSentence.substring(0, MAX_LEN - 1);
+            var lastSpace = truncated.lastIndexOf(' ');
+
+            if (lastSpace > 120) {
+                truncated = truncated.substring(0, lastSpace);
+            }
+
+            metaDescription = truncated.trim() + '…';
+        } else {
+            metaDescription = firstSentence;
         }
-        metaDescription = truncated.trim() + '…';
     } else {
-        metaDescription = firstSentence;
-    }
-} else {
-    // 6. Fallback — also capped at 177
-    var MAX_LEN = 177;
-    var fallback = topicName + ' from ' + bookTitle + '. ' + totalQs;
-    if (fallback.length > MAX_LEN) {
-        var truncated = fallback.substring(0, MAX_LEN - 1);
-        var lastSpace = truncated.lastIndexOf(' ');
-        if (lastSpace > 80) {
-            truncated = truncated.substring(0, lastSpace);
-        }
-        metaDescription = truncated.trim() + '…';
-    } else {
-        metaDescription = fallback;
-    }
-}
+        // Fallback
+        var MAX_LEN = 177;
+        var fallback = topicName + ' from ' + bookTitle + '. ' + totalQs;
 
-    // Use manually managed database metadata when present; otherwise keep the current defaults.
+        if (fallback.length > MAX_LEN) {
+            var truncated = fallback.substring(0, MAX_LEN - 1);
+            var lastSpace = truncated.lastIndexOf(' ');
+
+            if (lastSpace > 80) {
+                truncated = truncated.substring(0, lastSpace);
+            }
+
+            metaDescription = truncated.trim() + '…';
+        } else {
+            metaDescription = fallback;
+        }
+    }
+
+    // Use manually managed database metadata when present
     seoTitle = (typeof topic.title_tag === 'string' ? topic.title_tag.trim() : '') || seoTitle;
+
     if (typeof topic.meta_description === 'string' && topic.meta_description.trim()) {
         metaDescription = topic.meta_description.trim();
     }
+
     var safeSeoTitle = escapeMetaTagValue(seoTitle);
     var safeMetaDescription = escapeMetaTagValue(metaDescription);
 
+    // ===== STRUCTURED DATA =====
     var schemaData = {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
         'name': topicName + ' - ' + bookTitle,
         'description': metaDescription,
         'url': 'https://www.bookmcq.com/books/' + bookSlug + '/' + chapterSlug + '/topics/' + topicSlug,
-        'isPartOf': { '@type': 'Book', 'name': bookTitle },
-        'about': { '@type': 'Thing', 'name': topicName },
+
+        'isPartOf': {
+            '@type': 'Book',
+            'name': bookTitle
+        },
+
+        'about': {
+            '@type': 'Thing',
+            'name': topicName
+        },
+
+        'author': {
+            '@type': 'Person',
+            'name': 'Zohaib Khan',
+            'url': 'https://www.bookmcq.com/about-author'
+        }
     };
 
+    // Add dateModified only when an actual database date is available
+    if (lastUpdatedISO) {
+        schemaData.dateModified = lastUpdatedISO;
+    }
 
- 
-    // ===== BUILD COMPLETE HTML - NO MathJax, NO External Dependencies =====
+    // ===== BUILD COMPLETE HTML =====
     var finalHtml = '<!DOCTYPE html>\n' +
 '<html lang="en">\n' +
 '<head>\n' +
@@ -9896,12 +9952,12 @@ if (cleanDefinition) {
 '  <link rel="canonical" href="https://www.bookmcq.com/books/' + bookSlug + '/' + chapterSlug + '/topics/' + topicSlug + '">\n' +
 '  <meta property="og:url" content="https://www.bookmcq.com/books/' + bookSlug + '/' + chapterSlug + '/topics/' + topicSlug + '">\n' +
 '  <meta property="og:title" content="' + safeSeoTitle + '">\n' +
-'  <meta property="og:description" content="' + safeMetaDescription +'">\n' +
+'  <meta property="og:description" content="' + safeMetaDescription + '">\n' +
 '  <meta property="og:type" content="website">\n' +
 '  <meta name="theme-color" content="#7c3aed">\n' +
 '  <script type="application/ld+json">\n' + JSON.stringify(schemaData) + '\n' +
 '  <\/script>\n' +
-/* ===== NO MathJax - Full HTML without any external dependencies ===== */ 
+
 '  <style>\n' +
 '    * { box-sizing: border-box; margin: 0; padding: 0; }\n' +
 '\n' +
@@ -9972,6 +10028,38 @@ if (cleanDefinition) {
 '      line-height: 1.55;\n' +
 '    }\n' +
 '\n' +
+
+'    /* ---- AUTHOR ATTRIBUTION AND LAST UPDATED ---- */\n' +
+'    .author-byline {\n' +
+'      display: flex;\n' +
+'      flex-wrap: wrap;\n' +
+'      align-items: center;\n' +
+'      gap: 5px;\n' +
+'      font-size: 0.8rem;\n' +
+'      line-height: 1.5;\n' +
+'      color: #64748b;\n' +
+'      margin: -2px 0 3px;\n' +
+'    }\n' +
+'    .author-byline a {\n' +
+'      color: #6d28d9;\n' +
+'      font-weight: 600;\n' +
+'      text-decoration: none;\n' +
+'    }\n' +
+'    .author-byline a:hover {\n' +
+'      text-decoration: underline;\n' +
+'    }\n' +
+'    .last-updated {\n' +
+'      font-size: 0.75rem;\n' +
+'      color: #64748b;\n' +
+'      line-height: 1.5;\n' +
+'      margin: 0 0 12px;\n' +
+'    }\n' +
+'    @media (max-width: 480px) {\n' +
+'      .author-byline { font-size: 0.75rem; }\n' +
+'      .last-updated { font-size: 0.7rem; }\n' +
+'    }\n' +
+'\n' +
+
 '    /* ---- NAVIGATION ---- */\n' +
 '    .nav-container {\n' +
 '      display: flex;\n' +
@@ -10494,6 +10582,7 @@ if (cleanDefinition) {
 '        height: auto;\n' +
 '      }\n' +
 '    }\n' +
+
 '    /* ---- TABLE STYLING: VISIBLE ROWS AND COLUMNS ---- */\n' +
 '    .table-responsive {\n' +
 '      display: block;\n' +
@@ -10566,12 +10655,13 @@ if (cleanDefinition) {
 '        padding: 7px 8px;\n' +
 '        line-height: 1.45;\n' +
 '      }\n' +
-'    }\n' +     
+'    }\n' +
 '  </style>\n' +
 '</head>\n' +
 '<body>\n' +
     getGTMBodyCode() + '\n' +
 '\n' +
+
 '<div class="container">\n' +
 '  <!-- header -->\n' +
 '  <div style="text-align:center; padding:6px 0 12px;">\n' +
@@ -10579,33 +10669,42 @@ if (cleanDefinition) {
 '      <span style="font-size:1.2rem; font-weight:700; color:#7c3aed; background:white; padding:6px 18px; border-radius:40px; display:inline-block; box-shadow:0 2px 8px rgba(0,0,0,0.08);">🎓 BookMCQ</span>\n' +
 '    </a>\n' +
 '  </div>\n' +
-'\n' +
+
 '  <main class="card">\n' +
 '    <!-- breadcrumb -->\n' +
 '    <div class="breadcrumb">\n' +
 '      <a href="/">🏠 Home</a> &gt; <a href="/books/' + bookSlug + '">' + bookTitle + '</a> &gt; <a href="/books/' + bookSlug + '/' + chapterSlug + '">' + chapterDisplay + chapterName + '</a> &gt; ' + topicName + '\n' +
 '    </div>\n' +
 '    <a href="/books/' + bookSlug + '/' + chapterSlug + '" class="back-link">← Back to ' + chapterDisplay + chapterName + '</a>\n' +
-'    \n' +
- '    <!-- ====== NAVIGATION (fully responsive) ====== -->\n' +
+
+'    <!-- ====== NAVIGATION (fully responsive) ====== -->\n' +
         navHtml + '\n' +
-'\n' +
+
 '    <h1>📝 ' + topicName + '</h1>\n' +
-'\n' +
+
+'    <!-- Author attribution -->\n' +
+'    <div class="author-byline">\n' +
+'      <span>By</span>\n' +
+'      <a href="/about-author">Zohaib Khan</a>\n' +
+'      <span>· BookMCQ</span>\n' +
+'    </div>\n' +
+
+        lastUpdatedHtml + '\n' +
+
         definitionHtml + '\n' +
-'\n' +
+
 '    <!-- difficulty badges -->\n' +
         difficultyHtml + '\n' +
-'\n' +
+
 '    <!-- all MCQs -->\n' +
         fullMcqsHtml + '\n' +
-'\n' +
+
 '    <!-- related topics -->\n' +
         relatedTopicsHtml + '\n' +
-'\n' +
+
 '    <!-- bottom navigation (same as top, but keep for consistency) -->\n' +
         '<div class="nav-container" style="margin-top:16px;">' + generateNavHtml(prevTopic, nextTopic, bookSlug, chapterSlug).replace('<div class="nav-container">', '').replace('</div>', '') + '</div>\n' +
-'\n' +
+
 '    <div class="footer-links">\n' +
 '      <a href="/quiz" class="btn-primary">🚀 Start Quiz</a>\n' +
 '      <a href="/practice" class="btn-secondary">📝 Practice Mode</a>\n' +
@@ -10614,10 +10713,11 @@ if (cleanDefinition) {
 '</div>\n' +
 '</body>\n' +
 '</html>';
- 
-    // ✅ Return the final built string, NOT undefined!
+
+    // Return the final built string
     return finalHtml;
 }
+
     function toggleSeoDropdown(bookSlug) {
         const menu = document.getElementById(`seoDropdown_${bookSlug}`);
         if (menu) {
