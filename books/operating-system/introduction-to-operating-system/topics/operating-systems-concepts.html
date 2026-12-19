@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-PT363CT7');</script>
+<!-- End Google Tag Manager -->
+  <title>Operating Systems Concepts: Processes, Memory &amp; File I/O</title>
+  <meta name="description" content="Trace a 4 KiB file read from system call to cache lookup; learn how cache hits, misses and I/O waits shape process scheduling in the kernel.">
+  <meta name="keywords" content="Operating Systems Concepts MCQs, Operating System Operating Systems Concepts questions, Operating Systems Concepts practice, Operating System topics, Operating Systems Concepts easy medium hard">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.bookmcq.com/books/operating-system/introduction-to-operating-system/topics/operating-systems-concepts">
+  <meta property="og:url" content="https://www.bookmcq.com/books/operating-system/introduction-to-operating-system/topics/operating-systems-concepts">
+  <meta property="og:title" content="Operating Systems Concepts: Processes, Memory &amp; File I/O">
+  <meta property="og:description" content="Trace a 4 KiB file read from system call to cache lookup; learn how cache hits, misses and I/O waits shape process scheduling in the kernel.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#7c3aed">
+  <script type="application/ld+json">
+{"@context":"https://schema.org","@type":"CollectionPage","name":"Operating Systems Concepts - Operating System","description":"Trace a 4 KiB file read from system call to cache lookup; learn how cache hits, misses and I/O waits shape process scheduling in the kernel.","url":"https://www.bookmcq.com/books/operating-system/introduction-to-operating-system/topics/operating-systems-concepts","isPartOf":{"@type":"Book","name":"Operating System"},"about":{"@type":"Thing","name":"Operating Systems Concepts"}}
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      min-height: 100vh;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    .container {
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 0 8px;
+      min-width: 0;
+    }
+
+    .card {
+      background: white;
+      border-radius: 20px;
+      padding: 18px 16px 24px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.15);
+      width: 100%;
+      min-width: 0;
+    }
+
+    /* Responsive card padding */
+    @media (min-width: 640px) {
+      .card { padding: 28px 32px; }
+    }
+    @media (max-width: 480px) {
+      .card { padding: 14px 12px; }
+    }
+
+    /* ---- BACK LINK AND BREADCRUMB ---- */
+    .back-link {
+      display: inline-block;
+      margin-bottom: 12px;
+      color: #7c3aed;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .back-link:hover { text-decoration: underline; }
+
+    .breadcrumb {
+      font-size: 13px;
+      color: #000000;
+      margin-bottom: 10px;
+      text-align: left;
+      overflow-wrap: break-word;
+      word-break: normal;
+      line-height: 1.5;
+    }
+    .breadcrumb a { color: #000000; text-decoration: none; }
+    .breadcrumb a:hover { text-decoration: underline; }
+
+    .topic-info {
+      font-size: 0.9rem;
+      color: #475569;
+      margin: 6px 0 10px;
+      text-align: justify;
+      text-justify: inter-word;
+      line-height: 1.55;
+    }
+
+    /* ---- NAVIGATION ---- */
+    .nav-container {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 6px;
+      background: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 14px;
+      margin: 16px 0 12px;
+      border: 2px solid #e5e7eb;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+      width: 100%;
+      min-width: 0;
+    }
+
+    .nav-link {
+      color: #000000;
+      text-decoration: none;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 0.8rem;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: white;
+      border: 1px solid #e5e7eb;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 1 auto;
+      min-width: 0;
+      line-height: 1.3;
+      text-align: center;
+      overflow-wrap: break-word;
+      word-break: normal;
+    }
+    .nav-link:hover { background: #f3e8ff; border-color: #7c3aed; }
+
+    .nav-link .topic-name {
+      font-weight: 700;
+      color: #7c3aed;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      overflow-wrap: break-word;
+      word-break: normal;
+      text-align: left;
+    }
+    .nav-link .label {
+      font-size: 0.7rem;
+      color: #64748b;
+      font-weight: 500;
+      white-space: nowrap;
+      text-align: center;
+    }
+    .nav-link .arrow {
+      font-size: 1.1rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .nav-disabled {
+      color: #94a3b8;
+      font-weight: 500;
+      font-size: 0.75rem;
+      opacity: 0.6;
+      padding: 6px 10px;
+      background: #f1f5f9;
+      border-radius: 10px;
+      border: 1px solid #e5e7eb;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    .nav-current {
+      font-weight: 700;
+      color: #1e293b;
+      font-size: 0.85rem;
+      padding: 4px 12px;
+      background: #ede9fe;
+      border-radius: 10px;
+      border: 2px solid #7c3aed;
+      white-space: normal;
+      flex-shrink: 0;
+      text-align: center;
+      line-height: 1.3;
+    }
+    .nav-current .current-name {
+      font-weight: 800;
+      color: #5b21b6;
+      text-align: center;
+    }
+
+    /* Navigation tablet adjustments */
+    @media (max-width: 650px) {
+      .nav-container {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 10px;
+      }
+      .nav-link {
+        font-size: 0.75rem;
+        padding: 5px 8px;
+        flex: 0 1 auto;
+      }
+      .nav-link .label { font-size: 0.65rem; }
+      .nav-link .topic-name { font-size: 0.75rem; }
+      .nav-current {
+        font-size: 0.75rem;
+        padding: 4px 8px;
+      }
+      .nav-disabled {
+        font-size: 0.7rem;
+        padding: 5px 8px;
+      }
+    }
+
+    /* Navigation mobile adjustments */
+    @media (max-width: 480px) {
+      .nav-container {
+        gap: 5px;
+        padding: 7px 6px;
+      }
+      .nav-link {
+        font-size: 0.72rem;
+        padding: 5px 7px;
+      }
+      .nav-link .label { font-size: 0.62rem; }
+      .nav-link .topic-name { font-size: 0.72rem; }
+      .nav-current {
+        font-size: 0.72rem;
+        padding: 4px 7px;
+      }
+      .nav-disabled {
+        font-size: 0.65rem;
+        padding: 4px 7px;
+      }
+      .nav-link .arrow { font-size: 0.9rem; }
+    }
+
+    /* ---- DIFFICULTY BADGES ---- */
+    .badge-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin: 14px 0;
+      text-align: center;
+    }
+    .badge-item {
+      padding: 10px 4px;
+      border-radius: 12px;
+      text-align: center;
+      border: 2px solid #000000;
+      min-width: 0;
+    }
+    .badge-item .num {
+      font-size: 1.8rem;
+      font-weight: 700;
+      text-align: center;
+      color: #000000;
+    }
+    .badge-item .lbl {
+      font-size: 0.7rem;
+      color: #000000;
+      text-align: center;
+      font-weight: 700;
+    }
+    @media (max-width: 480px) {
+      .badge-item .num { font-size: 1.4rem; }
+      .badge-grid { gap: 6px; }
+    }
+
+    /* ---- QUESTION BLOCKS ---- */
+    .q-block {
+      background: white;
+      padding: 14px 12px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      border: 1px solid #e5e7eb;
+      text-align: justify;
+      text-justify: inter-word;
+      contain: layout style paint;
+      min-width: 0;
+    }
+    .q-text {
+      font-weight: 600;
+      margin: 0 0 10px;
+      line-height: 1.5;
+      text-align: justify;
+      text-justify: inter-word;
+      overflow-wrap: break-word;
+      word-break: normal;
+    }
+    .q-text svg {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      margin: 12px auto;
+    }
+    .options-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px 12px;
+      font-size: 0.9rem;
+      color: #334155;
+      text-align: left;
+      min-width: 0;
+    }
+    .opt-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 5px;
+      padding: 3px 0;
+      text-align: justify;
+      text-justify: inter-word;
+      min-width: 0;
+    }
+    .opt-item .label {
+      font-weight: 600;
+      color: #000000;
+      min-width: 18px;
+      flex-shrink: 0;
+      text-align: left;
+    }
+    .opt-item .text {
+      flex: 1;
+      min-width: 0;
+      text-align: justify;
+      text-justify: inter-word;
+      overflow-wrap: break-word;
+      word-break: normal;
+    }
+    .opt-correct {
+      background-color: #dcfce7;
+      border-radius: 6px;
+      padding: 4px 6px;
+      text-align: justify;
+    }
+    .diff-tag {
+      font-size: 0.7rem;
+      color: #000000;
+      margin-top: 8px;
+      text-align: left;
+    }
+    .explanation {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #eff6ff;
+      border-left: 4px solid #3b82f6;
+      border-radius: 6px;
+      text-align: justify;
+      text-justify: inter-word;
+      overflow-wrap: break-word;
+      word-break: normal;
+    }
+    .explanation p {
+      font-size: 0.8rem;
+      color: #1e293b;
+      margin: 0;
+      line-height: 1.5;
+      text-align: justify;
+    }
+
+    @media (max-width: 500px) {
+      .options-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 2px;
+      }
+      .q-block { padding: 12px 10px; }
+      .explanation { padding: 9px 10px; }
+      .explanation p { font-size: 0.8rem; }
+    }
+
+    /* ---- BUTTONS ---- */
+    .btn-primary {
+      display: inline-block;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white;
+      padding: 12px 28px;
+      border-radius: 40px;
+      text-decoration: none;
+      font-weight: 700;
+      margin-top: 8px;
+      transition: 0.2s;
+      border: none;
+      cursor: pointer;
+      text-align: center;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(102,126,234,0.4);
+    }
+    .btn-secondary {
+      display: inline-block;
+      background: #f1f5f9;
+      color: #1e293b;
+      padding: 10px 22px;
+      border-radius: 40px;
+      text-decoration: none;
+      font-weight: 500;
+      border: 1px solid #d1d5db;
+      text-align: center;
+    }
+    .btn-secondary:hover { background: #e5e7eb; }
+
+    /* ---- FOOTER AND TOPIC PILLS ---- */
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 18px;
+      text-align: center;
+    }
+    .topic-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 12px 0;
+    }
+    .topic-pills a {
+      background: #f3f4f6;
+      padding: 4px 12px;
+      border-radius: 30px;
+      font-size: 0.75rem;
+      color: #1e293b;
+      text-decoration: none;
+      border: 1px solid #e5e7eb;
+      white-space: normal;
+      overflow-wrap: break-word;
+      text-align: center;
+    }
+    .topic-pills a:hover { background: #e0e7ff; }
+
+    /* ---- RESPONSIVE IMAGES AND SVGs ---- */
+    img, svg {
+      max-width: 100%;
+    }
+    img {
+      height: auto;
+    }
+    figure {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      margin: 14px auto;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    figure img, figure svg {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto;
+    }
+
+    /* ---- BASE PARAGRAPHS ---- */
+    p {
+      text-align: justify;
+      text-justify: inter-word;
+      line-height: 1.55;
+      color: #000000;
+      font-size: 0.95rem;
+      overflow-wrap: break-word;
+      word-break: normal;
+      margin: 0 0 10px;
+    }
+
+    /* ---- COMPACT AND JUSTIFIED BULLET POINTS ---- */
+    ul, ol {
+      padding-left: 22px;
+      margin: 8px 0 12px;
+      list-style-position: outside;
+    }
+    li {
+      text-align: justify;
+      text-justify: inter-word;
+      line-height: 1.5;
+      font-size: 0.95rem;
+      color: #000000;
+      padding-left: 2px;
+      margin-bottom: 5px;
+      overflow-wrap: break-word;
+      word-break: normal;
+    }
+    li:last-child { margin-bottom: 0; }
+    li ul, li ol {
+      margin-top: 5px;
+      margin-bottom: 5px;
+    }
+
+    /* ---- BASE HEADINGS ---- */
+    h1 {
+      font-size: 1.3rem;
+      line-height: 1.25;
+      margin: 6px 0 10px;
+      font-weight: 800;
+      color: #1e293b;
+      text-align: left;
+      overflow-wrap: break-word;
+      word-break: normal;
+      border-bottom: 3px solid #7c3aed;
+      padding-bottom: 8px;
+    }
+    h2 {
+      font-size: 1.15rem;
+      line-height: 1.4;
+      margin: 20px 0 10px;
+      font-weight: 700;
+      color: #1e293b;
+      text-align: left;
+      overflow-wrap: break-word;
+      word-break: normal;
+      position: relative;
+      padding-left: 12px;
+    }
+    h2::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.15em;
+      bottom: 0.15em;
+      width: 4px;
+      border-radius: 2px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+    }
+
+    /* Optional heading utility classes */
+    .heading-1 {
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: #1e293b;
+      line-height: 1.25;
+      margin: 6px 0 10px;
+      border-bottom: 3px solid #7c3aed;
+      padding-bottom: 8px;
+      text-align: left;
+      overflow-wrap: break-word;
+    }
+    .heading-2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #1e293b;
+      line-height: 1.3;
+      margin: 20px 0 10px;
+      padding-left: 12px;
+      position: relative;
+      text-align: left;
+      overflow-wrap: break-word;
+    }
+    .heading-2::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.15em;
+      bottom: 0.15em;
+      width: 4px;
+      border-radius: 2px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+    }
+
+    /* ---- MOBILE OPTIMIZATION ---- */
+    @media (max-width: 480px) {
+      .breadcrumb { font-size: 11px; }
+      .topic-info { font-size: 0.85rem; }
+
+      .btn-primary, .btn-secondary {
+        padding: 10px 20px;
+        font-size: 0.9rem;
+        width: 100%;
+        text-align: center;
+      }
+
+      .footer-links {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      p {
+        font-size: 0.9rem;
+        line-height: 1.6;
+      }
+
+      ul, ol {
+        padding-left: 19px;
+        margin: 7px 0 10px;
+      }
+      li {
+        font-size: 0.9rem;
+        line-height: 1.55;
+        margin-bottom: 5px;
+        padding-left: 1px;
+      }
+
+      h1, .heading-1 {
+        font-size: 1.3rem;
+        padding-bottom: 6px;
+      }
+      h2, .heading-2 {
+        font-size: 1.15rem;
+        margin: 16px 0 8px;
+        padding-left: 10px;
+      }
+      h2::before, .heading-2::before { width: 3px; }
+
+      figure { margin: 12px auto; }
+      figure img, figure svg {
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+      }
+      .q-text svg {
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+      }
+    }
+    /* ---- TABLE STYLING: VISIBLE ROWS AND COLUMNS ---- */
+    .table-responsive {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      margin: 14px 0;
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border-spacing: 0;
+      table-layout: auto;
+      margin: 0;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      font-size: 0.9rem;
+      color: #1e293b;
+    }
+
+    table th,
+    table td {
+      border: 1px solid #cbd5e1;
+      padding: 9px 10px;
+      text-align: left;
+      vertical-align: top;
+      line-height: 1.5;
+      overflow-wrap: break-word;
+      word-break: normal;
+      min-width: 80px;
+    }
+
+    table th {
+      background: #ede9fe;
+      color: #1e293b;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    table td {
+      background: #ffffff;
+    }
+
+    table tbody tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    table caption {
+      caption-side: top;
+      text-align: left;
+      font-weight: 700;
+      padding: 8px 0;
+      color: #1e293b;
+    }
+
+    @media (max-width: 480px) {
+      .table-responsive {
+        margin: 10px 0;
+      }
+      .table-responsive table {
+        min-width: 520px;
+        font-size: 0.82rem;
+      }
+      table th,
+      table td {
+        padding: 7px 8px;
+        line-height: 1.45;
+      }
+    }
+  </style>
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PT363CT7"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+
+<div class="container">
+  <!-- header -->
+  <div style="text-align:center; padding:6px 0 12px;">
+    <a href="/" style="text-decoration:none;">
+      <span style="font-size:1.2rem; font-weight:700; color:#7c3aed; background:white; padding:6px 18px; border-radius:40px; display:inline-block; box-shadow:0 2px 8px rgba(0,0,0,0.08);">🎓 BookMCQ</span>
+    </a>
+  </div>
+
+  <main class="card">
+    <!-- breadcrumb -->
+    <div class="breadcrumb">
+      <a href="/">🏠 Home</a> &gt; <a href="/books/operating-system">Operating System</a> &gt; <a href="/books/operating-system/introduction-to-operating-system">1. Introduction to Operating System</a> &gt; Operating Systems Concepts
+    </div>
+    <a href="/books/operating-system/introduction-to-operating-system" class="back-link">← Back to 1. Introduction to Operating System</a>
+    
+    <!-- ====== NAVIGATION (fully responsive) ====== -->
+<div class="nav-container"><span class="nav-disabled"><span class="arrow">←</span> <span class="label">Previous Topic</span></span><a href="/books/operating-system/introduction-to-operating-system/topics/computer-system-organization-in-operating-system" class="nav-link"><span class="topic-name">Computer System Organization in Operating System</span><span class="label">:Next Topic</span><span class="arrow">→</span></a></div>
+
+    <h1>📝 Operating Systems Concepts</h1>
+
+
+            <div style="margin: 8px 0 12px;">
+                <h2>How Processes, Address Spaces, Files, and System Calls Fit Together</h2><p>An operating system manages application execution and access to computer resources through four fundamental abstractions. A <b>process</b> is an executing instance of a program, including its current execution state. A <b>virtual address space</b> is the logical range of memory addresses available to that process under memory-protection rules. A <b>file</b> is an organised collection of data stored for persistent access. A <b>system call</b> is a controlled request through which an application asks the kernel to perform an operation that requires operating system privileges.</p><table><caption>Quick Reference: Operating System Concepts</caption><thead><tr><th>Term or Quantity</th><th>Value or Definition</th><th>Unit or Condition</th><th>Why it matters</th></tr></thead><tbody><tr><td>Process</td><td>Program currently executing</td><td>Execution context</td><td>Scheduler selects it for CPU time</td></tr><tr><td>Virtual address space</td><td>Process-specific logical memory range</td><td>Per-process memory view</td><td>Supports memory isolation</td></tr><tr><td>File</td><td>Organised collection of persistent data</td><td>Persistent storage</td><td>Provides structured data access</td></tr><tr><td>System call</td><td>Controlled request for kernel service</td><td>User-to-kernel transition</td><td>Provides a protected application interface</td></tr><tr><td>User mode</td><td>Restricted application execution</td><td>Unprivileged execution mode</td><td>Limits direct access to kernel operations</td></tr><tr><td>Kernel mode</td><td>Privileged operating system execution</td><td>Kernel execution mode</td><td>Allows controlled resource management</td></tr><tr><td>File read request</td><td>4 KiB requested from a file</td><td>Read size: 4 KiB</td><td>Illustrates cache and I/O handling</td></tr></tbody></table> <p>These abstractions work together during a file operation. For example, an application running as a process can call read() to request data from a file. Its virtual address space provides the memory area for receiving the data, while the kernel checks the request and manages access to the file. The application requests the operation rather than controlling the storage device directly.</p><h2>How a System Call Moves Execution from User Mode to Kernel Mode</h2><p>Applications normally execute in <b>user mode</b>, a restricted processor privilege level. When an application requests a protected service through a system call, the processor transfers execution to a designated kernel entry point and changes to <b>kernel mode</b>, where operating system code can perform privileged operations.</p><p>For a file-read request, the kernel examines the supplied arguments and checks whether the operation is permitted. It then processes the request, obtains the requested data or reports an error, and returns a result to the application. Execution subsequently resumes in user mode. This controlled transition prevents an application from performing privileged file operations simply by issuing ordinary user-level instructions.</p><p>A system call is not equivalent to an ordinary function call within an application because it crosses the user–kernel privilege boundary. A hardware interrupt reports an event that requires processor attention, while an exception reports a condition arising during instruction execution. Both can transfer control to operating system code, but they are not the same as an application's explicit request for a service.</p><h2>What a 4 KiB File Read Does on a Cache Hit or Miss</h2><p>Consider an application requesting <b>4 KiB (4,096 bytes)</b> from a file through read(). Assume that the requested data is available as one complete 4 KiB range in the file cache, or that the missing data must be fetched from a storage device. The kernel checks the request and looks for the data in its file cache before requiring storage-device I/O.</p><p>On a <b>cache hit</b>, the requested data is already available in the cache. The kernel can supply the data to the application's buffer without reading that data again from the storage device. The request still crosses into kernel mode, but it does not need to wait for a storage read under this assumption.</p><p>On a <b>cache miss</b>, the requested data is not available in the cache. The kernel must obtain the missing data from the storage device in the described example. If that operation cannot complete immediately, the requesting process may enter the waiting state until the data becomes available.</p><figure><svg viewBox="0 0 900 470" width="100%" role="img" aria-label="Operating system file read flow diagram showing a 4 KiB read system call, kernel validation, file cache hit or miss, storage I/O, process waiting, and CPU scheduling"><title>How the Operating System Handles a 4 KiB File Read</title><defs><marker id="osArrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="none" stroke="#475569" stroke-width="1.3"/></marker></defs><rect x="20" y="25" width="165" height="68" rx="9" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/><text x="102" y="53" text-anchor="middle" font-size="16" font-weight="bold" fill="#1e3a8a">Application</text><text x="102" y="74" text-anchor="middle" font-size="13" fill="#1e3a8a">User mode</text><path d="M185 59 H225" stroke="#475569" stroke-width="2" marker-end="url(#osArrow)"/><rect x="230" y="25" width="165" height="68" rx="9" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/><text x="312" y="53" text-anchor="middle" font-size="16" font-weight="bold" fill="#1e3a8a">read()</text><text x="312" y="74" text-anchor="middle" font-size="13" fill="#1e3a8a">4 KiB system call</text><path d="M395 59 H435" stroke="#475569" stroke-width="2" marker-end="url(#osArrow)"/><rect x="440" y="25" width="165" height="68" rx="9" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/><text x="522" y="53" text-anchor="middle" font-size="16" font-weight="bold" fill="#4c1d95">Kernel</text><text x="522" y="74" text-anchor="middle" font-size="13" fill="#4c1d95">Validate request</text><path d="M605 59 H645" stroke="#475569" stroke-width="2" marker-end="url(#osArrow)"/><rect x="650" y="25" width="225" height="68" rx="9" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/><text x="762" y="53" text-anchor="middle" font-size="16" font-weight="bold" fill="#4c1d95">File cache lookup</text><text x="762" y="74" text-anchor="middle" font-size="13" fill="#4c1d95">Is the data available?</text><path d="M762 93 V125 H235 V160" stroke="#16a34a" stroke-width="2" fill="none" marker-end="url(#osArrow)"/><path d="M762 125 H670 V160" stroke="#d97706" stroke-width="2" fill="none" marker-end="url(#osArrow)"/><text x="390" y="118" font-size="13" font-weight="bold" fill="#15803d">YES: Cache hit</text><text x="690" y="118" font-size="13" font-weight="bold" fill="#b45309">NO: Cache miss</text><rect x="65" y="165" width="340" height="78" rx="9" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/><text x="235" y="193" text-anchor="middle" font-size="17" font-weight="bold" fill="#166534">Cache hit</text><text x="235" y="217" text-anchor="middle" font-size="14" fill="#166534">Data supplied from cache</text><text x="235" y="234" text-anchor="middle" font-size="12" fill="#166534">No storage read needed for this data</text><rect x="500" y="165" width="340" height="78" rx="9" fill="#fef3c7" stroke="#d97706" stroke-width="2"/><text x="670" y="193" text-anchor="middle" font-size="17" font-weight="bold" fill="#92400e">Cache miss</text><text x="670" y="217" text-anchor="middle" font-size="14" fill="#92400e">Kernel requests storage-device I/O</text><text x="670" y="234" text-anchor="middle" font-size="12" fill="#92400e">Data must be obtained from storage</text><path d="M670 243 V275" stroke="#d97706" stroke-width="2" fill="none" marker-end="url(#osArrow)"/><rect x="500" y="280" width="340" height="68" rx="9" fill="#fce7f3" stroke="#db2777" stroke-width="2"/><text x="670" y="308" text-anchor="middle" font-size="16" font-weight="bold" fill="#9d174d">Process may enter waiting state</text><text x="670" y="329" text-anchor="middle" font-size="13" fill="#9d174d">When the read cannot complete immediately</text><path d="M500 314 H460" stroke="#475569" stroke-width="2" fill="none" marker-end="url(#osArrow)"/><rect x="105" y="280" width="350" height="68" rx="9" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/><text x="280" y="308" text-anchor="middle" font-size="16" font-weight="bold" fill="#312e81">Scheduler selects another process</text><text x="280" y="329" text-anchor="middle" font-size="13" fill="#312e81">Another ready process can use the CPU</text><path d="M670 348 V380 H485 V403" stroke="#16a34a" stroke-width="2" fill="none" marker-end="url(#osArrow)"/><rect x="210" y="408" width="550" height="48" rx="9" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/><text x="485" y="438" text-anchor="middle" font-size="15" font-weight="bold" fill="#166534">I/O completes → waiting process becomes runnable</text></svg><p>Figure: Flow of a 4 KiB file-read request through the kernel. A cache hit avoids a storage-device read for the requested data, whereas a cache miss may cause the requesting process to wait while I/O completes and another ready process uses the CPU.</p></figure><h2>Why a Process Waits for I/O While the Scheduler Runs Another</h2><p>When a process must wait for storage-device I/O, it cannot continue the instruction sequence that depends on the requested data. The operating system changes its state from running to waiting, making the CPU available for another ready process. The <b>scheduler</b> selects a ready process for execution if one is available.</p><p>When the storage operation completes, the operating system makes the waiting process runnable again. It can then compete with other ready processes for CPU time. For example, if Process A blocks while waiting for its 4 KiB file read, the scheduler may run Process B during that wait. Process A resumes when the required I/O has completed and it is scheduled.</p><p>This arrangement demonstrates <b>concurrency</b>: the execution of multiple processes can make progress during overlapping periods. On a system with one CPU core, the processor interleaves their execution rather than executing their instructions at the same instant. Simultaneous execution of instructions from separate processes requires multiple processing cores.</p><h2>How Kernel Protection Differs from a Process Context Switch</h2><p>User mode restricts applications from directly performing privileged operations, while kernel mode permits authorised operating system code to manage protected resources. Virtual address spaces also restrict a process's access to memory belonging to other processes. These mechanisms allow the operating system to manage shared hardware without giving every application unrestricted control.</p><p>A <b>privilege transition</b> and a <b>process context switch</b> are separate events. A system call changes execution from user mode to kernel mode, but the kernel may finish the request and return to the same process. A context switch occurs when the processor stops executing one process and starts executing another, requiring the operating system to change the active execution context.</p><p>A cache hit may therefore involve a user-to-kernel transition followed by a return to the same process, without scheduling another process. A cache miss that blocks the requesting process may lead to a context switch so another ready process can use the CPU. Frequent process switching consumes processor time for saving and restoring execution state, while memory isolation requires the operating system to manage separate address-space information. The resulting overhead depends on the workload and scheduling decisions.</p><h2>Exam Traps in System Calls, File Reads, and Concurrency</h2><h3>Misconceptions about privilege transitions and scheduling</h3><ul><li><b>"Every system call causes a context switch to another process."</b> This is incorrect because a system call changes the processor's privilege level, not necessarily the scheduled process. The same process may continue after the kernel completes its service.</li><li><b>"A cache miss means the CPU must remain idle."</b> This is incorrect because the requesting process may wait while the scheduler runs another ready process. The CPU only remains idle when no process is available to execute.</li><li><b>"Multiprogramming means two processes execute instructions simultaneously."</b> This is incorrect on a system with one CPU core, where the processor interleaves their execution. Simultaneous execution requires multiple processing cores.</li></ul><h3>Exam focus: Trace a 4 KiB read in the correct order</h3><p>For a 4 KiB read(), trace the user-to-kernel transition first, followed by request validation and the file-cache check. A cache hit can supply the data without a storage-device wait; a cache miss that requires blocking I/O can move the process to the waiting state and allow the scheduler to select another ready process.</p><h3>Key terms for the process and file-read sequence</h3><ul><li><b>Process</b> - An executing instance of a program with its current execution state. A process waiting for a file read still exists even though it is not currently using the CPU.</li><li><b>Virtual address space</b> - The logical range of memory addresses available to a process under operating system protection rules. Two processes can use the same numeric virtual address without that address referring to the same physical memory.</li><li><b>System call</b> - A controlled mechanism for requesting a service from the operating system kernel. Calling read() to obtain file data is an example; an ordinary calculation performed entirely in application code is not a system call.</li><li><b>Kernel mode</b> - A privileged processor execution mode in which authorised operating system code can perform protected operations. It differs from user mode, where ordinary application instructions execute with restricted privileges.</li><li><b>File cache</b> - A memory-based store of file data maintained so the operating system can reuse data without repeatedly obtaining it from storage. A cache hit occurs when the requested data is available there; a cache miss occurs when it is not.</li><li><b>Context switch</b> - The change from executing one process to executing another, involving a change of active execution context. A user-to-kernel privilege transition alone does not establish that a context switch occurred.</li></ul>
+            </div>
+        
+
+    <!-- difficulty badges -->
+<div class="badge-grid"><div class="badge-item" style="background:#dcfce7; border-color:#86efac;"><div class="num" style="color:#000000;">10</div><div class="lbl" style="font-weight:700; color:#000000;">Easy</div></div><div class="badge-item" style="background:#fef9c3; border-color:#fde047;"><div class="num" style="color:#000000;">10</div><div class="lbl" style="font-weight:700; color:#000000;">Medium</div></div><div class="badge-item" style="background:#fee2e2; border-color:#fca5a5;"><div class="num" style="color:#000000;">10</div><div class="lbl" style="font-weight:700; color:#000000;">Hard</div></div></div>
+
+    <!-- all MCQs -->
+<div style="margin:12px 0;"><h3 style="font-size:1.1rem; color:#1e293b; margin-bottom:10px;">📝 All Operating Systems Concepts MCQs</h3><div class="q-block"><p class="q-text">Q1. A web-server process is waiting for a disk read. The disk controller signals that the requested data is available, but the CPU is executing another process. Which state transition should the operating system make for the waiting process?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">Blocked to Ready ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">Blocked to Running</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Ready to Running</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Running to Blocked</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Completion of the requested I/O removes the event that blocked the process, so it becomes ready and joins the scheduling queue. The tempting choice is Blocked to Running, but dispatching still requires CPU selection.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q2. During a context switch, the kernel must preserve enough information to resume the displaced process correctly. Which item is normally stored in that process&#039;s process control block?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">Current program counter ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">The complete source-code file</span></div><div class="opt-item "><span class="label">C.</span><span class="text">The contents of every user file</span></div><div class="opt-item "><span class="label">D.</span><span class="text">The display resolution requested by the application</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> The program counter identifies the next instruction when execution resumes, so it belongs in the process control block with registers and state. Source code is not saved there; the executable remains elsewhere.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q3. A server creates a worker with fork(), then the child calls exec() to run a request-handler program. Which description correctly distinguishes the two calls?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">fork() replaces the program image; exec() creates a second process</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">fork() creates a child process; exec() replaces that child&#039;s program image ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Both calls create a new process with a new process identifier</span></div><div class="opt-item "><span class="label">D.</span><span class="text">exec() returns the child to the parent&#039;s address space</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> fork() creates a child with a distinct process identifier, while exec() loads a new program into the calling process. The tempting choice reverses their roles; exec() does not create another process.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q4. A batch system uses preemptive shortest-remaining-time-first scheduling. Processes arrive as follows: A arrives at 0 with burst 7, B at 2 with burst 4, and C at 4 with burst 1. What is the average waiting time?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">1 time unit</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">2 time units ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">3 time units</span></div><div class="opt-item "><span class="label">D.</span><span class="text">4 time units</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> The schedule is A: 0–2, B: 2–4, C: 4–5, B: 5–7, A: 7–12. Waiting times are 5, 1, and 0, giving average \(6/3=2\); the tempting 3 mixes waiting and turnaround.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q5. Three jobs arrive at time 0 with CPU bursts P1=5, P2=3, and P3=1. Round Robin uses quantum 2. The Gantt chart is P1: 0–2, P2: 2–4, P3: 4–5, P1: 5–7, P2: 7–8, P1: 8–9. What is the average waiting time?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">\(4\) time units</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">\(\frac{13}{3}\) time units ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">\(\frac{22}{3}\) time units</span></div><div class="opt-item "><span class="label">D.</span><span class="text">\(\frac{5}{3}\) time units</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Completion times are 9, 8, and 5, so waiting times equal completion minus burst: 4, 5, and 4. Their mean is \(13/3\). The tempting \(22/3\) is average turnaround, not waiting.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q6. A database batch queue uses non-preemptive SJF. A long report job repeatedly waits while short queries arrive and are selected first. Which policy change most directly reduces the risk that the report waits indefinitely?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">Increase the number of short queries</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">Use aging to gradually improve the waiting job&#039;s priority ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Give every arriving query a fresh highest priority</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Reduce the report job&#039;s declared burst time</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Aging raises the priority of a job as its waiting time grows, eventually allowing the report to run. The tempting choice of admitting more short queries worsens starvation rather than addressing it.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q7. An interactive terminal process frequently blocks for keyboard input, while a CPU-intensive simulation consumes long bursts. In a multilevel feedback queue, which behavior is most consistent with favoring interactive responsiveness?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">Move the interactive process to lower queues after every input wait</span></div><div class="opt-item "><span class="label">B.</span><span class="text">Keep the CPU-intensive process permanently in the highest-priority queue</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">Favor the interactive process in a higher-priority queue and demote sustained CPU users ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Run every process only in the lowest-priority queue</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Interactive jobs commonly yield or block quickly, so feedback scheduling tends to keep them in higher-priority queues. The tempting permanent-highest placement for CPU-heavy work would let long bursts monopolize service.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q8. A concurrent program protects a shared queue using a monitor. Which monitor property most directly prevents two threads from executing its protected operations at the same time?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">A monitor permits only one thread at a time to execute its procedures ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">A monitor requires every thread to disable interrupts permanently</span></div><div class="opt-item "><span class="label">C.</span><span class="text">A monitor runs all waiting threads inside the critical section together</span></div><div class="opt-item "><span class="label">D.</span><span class="text">A monitor guarantees that no thread ever blocks</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> A monitor provides implicit mutual exclusion for its procedures, so only one thread executes monitor code at once. The tempting claim about concurrent entry defeats that protection; condition variables coordinate waiting and notification.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q9. A print service has a buffer of N slots shared by producer and consumer threads. Which initial semaphore values correctly represent available slots, filled slots, and exclusive buffer access, respectively?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">empty=0, full=N, mutex=1</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">empty=N, full=0, mutex=1 ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">empty=N, full=1, mutex=0</span></div><div class="opt-item "><span class="label">D.</span><span class="text">empty=1, full=0, mutex=N</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Initially every slot is empty, no item is available, and the mutex must permit one thread into the critical section. Thus empty=N, full=0, mutex=1; reversing empty and full misstates buffer occupancy.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q10. Two processes execute Peterson&#039;s algorithm with flag[i] and turn. Both set their flags to true; afterward turn is set to 0. Assuming the standard entry protocol, which process can enter the critical section first?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">Process 0, because its waiting condition is false ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">Process 1, because the larger identifier has priority</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Neither process, because both flags are true</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Both processes, because turn is shared</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Process 1 waits while flag[0] is true and turn equals 0, whereas process 0 tests whether turn equals 1. The latter condition is false, so process 0 enters; mutual exclusion prevents both entering.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q11. Five dining philosophers each pick up the fork on their left before requesting the fork on their right. All five acquire one fork and wait forever. Which design change prevents this deadlock by breaking circular wait?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">Allow each philosopher to keep the left fork while retrying the right fork</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">Impose a total order on forks and require acquisition in increasing order ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Increase the number of philosophers without changing fork acquisition</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Allow philosophers to acquire either fork first without a global ordering</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> A total order forces every philosopher to acquire forks in one global direction, preventing a circular wait chain. The tempting repeated retry preserves the cycle because each philosopher still holds one fork while waiting.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q12. A resource-allocation graph contains a directed cycle, and at least one resource type in the cycle has multiple identical instances. A student concludes that deadlock is certain. What is the flaw in that conclusion?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">A cycle is impossible when a resource has multiple instances</span></div><div class="opt-item "><span class="label">B.</span><span class="text">A cycle proves deadlock only when every process has one resource</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">With multiple instances, a cycle alone is not sufficient to prove deadlock ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">A cycle proves only starvation, never deadlock</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> For multiple resource instances, a cycle is necessary but not sufficient for deadlock because another instance may satisfy a waiting process. The tempting single-instance rule cannot be applied unchanged to this graph.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q13. A system has two resource types and three processes. Available=(0,1). Allocation P0=(1,0), P1=(0,1), P2=(0,0). Need P0=(0,1), P1=(1,0), P2=(1,0). Which listed sequence is safe?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">P0, P1, P2 ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">P2, P1, P0</span></div><div class="opt-item "><span class="label">C.</span><span class="text">P1, P2, P0</span></div><div class="opt-item "><span class="label">D.</span><span class="text">No safe sequence exists</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Only P0 can initially finish with available (0,1), releasing (1,0) to make (1,1). P1 then finishes, followed by P2; the tempting P1-first sequence is blocked by its unmet first resource.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q14. A memory allocator manages variable-sized contiguous free regions. After repeated allocations and releases, total free memory is sufficient for a request, but no single free region is large enough. Which problem is occurring?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">Internal fragmentation</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">External fragmentation ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Page-table fragmentation</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Compulsory page faults</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> External fragmentation leaves free memory divided among separated holes, preventing a large contiguous allocation despite sufficient total capacity. Internal fragmentation instead wastes space inside an allocated region, so it does not fit.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q15. A machine uses 32-bit logical addresses, 4 KiB pages, and one 4-byte page-table entry per virtual page. What is the size of a single-level page table covering the entire logical address space?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">1 MiB</span></div><div class="opt-item "><span class="label">B.</span><span class="text">2 MiB</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">4 MiB ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">8 MiB</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> The page offset uses 12 bits, leaving 20 page-number bits and \(2^{20}\) entries. At 4 bytes each, the table occupies \(2^{20}\times4=4\) MiB; the tempting 1 MiB omits entry size from the table total.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q16. A CPU uses a TLB with a 90% hit ratio. TLB lookup takes 10 ns and memory access takes 100 ns. On a miss, one page-table memory access and one data access are needed. What is the effective access time, assuming serial lookup?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">110 ns</span></div><div class="opt-item "><span class="label">B.</span><span class="text">119 ns</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">120 ns ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">200 ns</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Hits cost \(10+100=110\) ns; misses cost \(10+100+100=210\) ns. The weighted time is \(0.9(110)+0.1(210)=120\) ns. The tempting 119 ns is wrong because the miss path includes an additional page-table access in this case.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q17. A process has a page-fault rate of \(p=0.001\). A normal memory access takes 200 ns, and a page fault, including service and restart overhead, takes 8 ms. Using \(EAT=(1-p)m+p s\), what is the approximate effective access time?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">0.2 microseconds</span></div><div class="opt-item "><span class="label">B.</span><span class="text">2.2 microseconds</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">8.2 microseconds ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">80 microseconds</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Convert 8 ms to 8,000,000 ns. Then \(EAT=0.999(200)+0.001(8,000,000)=8,199.8\) ns, about 8.2 microseconds. The tempting 0.2 microseconds ignores fault service, which dominates despite rare faults, because each miss incurs the full service delay.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q18. A database buffer pool has three frames and uses LRU replacement. For the reference string 1, 2, 3, 1, 4, 1, 2, 3, how many page faults occur, starting with empty frames?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">4</span></div><div class="opt-item "><span class="label">B.</span><span class="text">5</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">6 ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">7</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> References 1, 2, and 3 fault; 1 hits; 4 replaces least-recently-used 2; 1 hits; then 2 replaces 3 and 3 replaces 4. Thus six references fault; counting every reference is incorrect.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q19. A virtual-memory engineer wants a page-replacement policy that cannot exhibit Belady&#039;s anomaly when the number of frames increases. Which policy has this guarantee?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">FIFO</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">LRU ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Random replacement</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Second-chance replacement</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> LRU is a stack algorithm: the pages retained with fewer frames form a subset of those retained with more frames. Therefore adding frames cannot increase its fault count; FIFO lacks this guarantee.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q20. A workstation becomes sluggish as more memory-intensive applications are admitted. The CPU spends most of its time servicing page faults rather than executing application instructions. Which response best addresses the underlying condition?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">Increase the degree of multiprogramming further</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">Reduce the number of active processes so working sets can reside in memory ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Shorten the disk scheduling time quantum</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Replace every page using FIFO instead of LRU</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Thrashing occurs when active working sets exceed available frames, causing repeated page faults. Reducing multiprogramming can restore locality; admitting still more processes intensifies memory pressure and worsens the fault cycle.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q21. A file system uses indexed allocation with 1 KiB blocks. Each index entry occupies 4 bytes, and one index block contains only data-block pointers. What is the maximum file size addressable by one index block?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">64 KiB</span></div><div class="opt-item "><span class="label">B.</span><span class="text">128 KiB</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">256 KiB ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">1 MiB</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> The index block holds \(1024/4=256\) pointers. Each pointer addresses one 1 KiB data block, so the maximum is \(256\times1\) KiB, or 256 KiB; 1 MiB incorrectly assumes 1024 pointers instead of 256.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q22. A file system stores metadata in an inode and uses a hierarchical directory tree. Which item is normally recorded in the inode rather than being the directory entry&#039;s filename-to-inode association?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">File owner and permission bits ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">The human-readable filename alone</span></div><div class="opt-item "><span class="label">C.</span><span class="text">The parent directory&#039;s complete path string</span></div><div class="opt-item "><span class="label">D.</span><span class="text">The names of every file in the same directory</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> An inode stores metadata such as ownership, permissions, timestamps, size, and block locations. A directory maps names to inode numbers, so the filename itself is not normally an inode field.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q23. A shared database catalogue allows many readers or one writer at a time. A reader-preference readers-writers lock is used, and a continuous stream of readers arrives. Which risk can this policy create?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">Writers may starve because incoming readers can keep the reader group active ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">Readers must always wait until every writer has completed</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Two writers can update the catalogue simultaneously</span></div><div class="opt-item "><span class="label">D.</span><span class="text">A reader can enter while another writer is modifying the same data</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Reader preference admits readers while no writer holds the lock, potentially delaying a waiting writer indefinitely under continuing reader arrivals. The tempting simultaneous-writer outcome violates the lock&#039;s exclusion rule, not merely its fairness.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q24. A disk head is at cylinder 50. The pending requests are 82, 170, 43, 140, 24, 16, and 190. SSTF selects the closest pending request each time. What is the total head movement?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">188 cylinders</span></div><div class="opt-item "><span class="label">B.</span><span class="text">198 cylinders</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">208 cylinders ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">228 cylinders</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> SSTF visits 43, 24, 16, 82, 140, 170, and 190. Movement is \(7+19+8+66+58+30+20=208\) cylinders. The tempting 228 adds an incorrect distance; the final jump is only 20 cylinders for that final request.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q25. A disk has cylinders 0 through 199. The head is at 50 and moving upward; requests are at 30, 60, and 90. A student says SCAN reverses at 90 like LOOK and reports 100 cylinders. Which correction is accurate?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">SCAN travels to 199 then to 30, moving 318 cylinders; LOOK reverses at 90 and moves 100 ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">SCAN reverses at 90 and moves 100; LOOK travels to 199 then to 30 and moves 318</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Both algorithms travel to 199 before reversing, moving 318 cylinders</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Both algorithms reverse at 90, moving 100 cylinders</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> The flawed step is treating SCAN like LOOK. SCAN travels to 199, then down to 30: \(10+30+109+169=318\). LOOK reverses at 90, so its path totals 100 cylinders; the tempting 100 applies only to LOOK.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q26. A network interface transfers a large received packet directly into a memory buffer using DMA, then notifies the CPU when the transfer finishes. What work does DMA primarily save the CPU from performing?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">Translating every virtual address into a physical address</span></div><div class="opt-item "><span class="label">B.</span><span class="text">Executing an interrupt handler for every transferred byte</span></div><div class="opt-item opt-correct"><span class="label">C.</span><span class="text">Copying each byte between the device and memory through CPU instructions ✅</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Scheduling the process that will later read the packet</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: C</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> DMA lets the device controller transfer a block directly between the device and memory, avoiding CPU-managed copying for each byte. An interrupt may still signal completion, so DMA does not eliminate all CPU work.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q27. A process makes a system call, causing execution to move from user mode to kernel mode. The kernel services the call and returns to the same process without scheduling another process. Which statement is correct?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">A mode switch occurred, but a process context switch was not required ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">A process context switch occurred because every system call changes the process</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Neither switch occurred because the process identifier stayed constant</span></div><div class="opt-item "><span class="label">D.</span><span class="text">The CPU changed from kernel mode to user mode before entering the kernel</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> The privilege transition is a mode switch; the same process can continue after the service completes, so no process context switch is necessary. The tempting claim that every system call switches processes confuses privilege with identity.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q28. A monitoring system records CPU utilization against the degree of multiprogramming: (1,20%), (2,38%), (4,68%), (8,90%), (12,92%), (16,70%). At which measured degree does adding more processes first correspond to lower CPU utilization?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">4</span></div><div class="opt-item "><span class="label">B.</span><span class="text">8</span></div><div class="opt-item "><span class="label">C.</span><span class="text">12</span></div><div class="opt-item opt-correct"><span class="label">D.</span><span class="text">16 ✅</span></div></div><div class="diff-tag">💡 Difficulty: easy | ✅ Correct: D</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Utilization rises from 20% to 92% through degree 12, then falls to 70% at degree 16. The tempting 12 marks the peak, not the first decline as more jobs are admitted.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q29. A FIFO page-replacement experiment records frame count and page faults as follows: 1 frame: 9 faults ; 2 frames: 7 faults ; 3 frames: 8 faults ; 4 frames: 6 faults ; 5 frames: 5 faults. Which observation demonstrates Belady&#039;s anomaly?</p><div class="options-grid"><div class="opt-item opt-correct"><span class="label">A.</span><span class="text">Faults rise from 7 to 8 when frames increase from 2 to 3 ✅</span></div><div class="opt-item "><span class="label">B.</span><span class="text">Faults fall from 9 to 7 when frames increase from 1 to 2</span></div><div class="opt-item "><span class="label">C.</span><span class="text">Faults fall from 8 to 6 when frames increase from 3 to 4</span></div><div class="opt-item "><span class="label">D.</span><span class="text">Faults fall from 6 to 5 when frames increase from 4 to 5</span></div></div><div class="diff-tag">💡 Difficulty: medium | ✅ Correct: A</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Belady&#039;s anomaly is shown because increasing frames from two to three raises faults from seven to eight. The other listed transitions reduce faults, so they do not illustrate the anomaly.</p>
+                    </div>
+                </div><div class="q-block"><p class="q-text">Q30. An inode has 10 direct pointers, one single-indirect pointer, and one double-indirect pointer. The block size is 1 KiB and each pointer is 4 bytes. Ignoring metadata overhead, what is the maximum addressable file size?</p><div class="options-grid"><div class="opt-item "><span class="label">A.</span><span class="text">10,250 KiB</span></div><div class="opt-item opt-correct"><span class="label">B.</span><span class="text">65,802 KiB ✅</span></div><div class="opt-item "><span class="label">C.</span><span class="text">65,546 KiB</span></div><div class="opt-item "><span class="label">D.</span><span class="text">1,048,586 KiB</span></div></div><div class="diff-tag">💡 Difficulty: hard | ✅ Correct: B</div>
+                    <div class="explanation">
+                        <p><strong>📖 Explanation:</strong> Each index block holds \(1024/4=256\) pointers. Addressable data blocks are \(10+256+256^2=65,802\), giving 65,802 KiB. The tempting 65,546 KiB omits the ten direct data blocks, each of which addresses 1 KiB.</p>
+                    </div>
+                </div></div>
+
+    <!-- related topics -->
+<div style="margin:12px 0;"><h3 style="font-size:1rem; color:#1e293b;">🔗 Related Topics (MCQs)</h3><div class="topic-pills"><a href="/books/operating-system/introduction-to-operating-system/topics/computer-system-organization-in-operating-system">📝 Computer System Organization in Operating System MCQs</a><a href="/books/operating-system/introduction-to-operating-system/topics/computer-system-architecture-in-operating-system">📝 Computer System Architecture in Operating System MCQs</a><a href="/books/operating-system/introduction-to-operating-system/topics/operating-system-structure">📝 Operating System Structure MCQs</a><a href="/books/operating-system/introduction-to-operating-system/topics/operating-system-operations">📝 Operating System Operations MCQs</a><a href="/books/operating-system/introduction-to-operating-system/topics/introduction-to-process-management-in-operating-systems">📝 Introduction to Process Management in Operating Systems MCQs</a></div></div>
+
+    <!-- bottom navigation (same as top, but keep for consistency) -->
+<div class="nav-container" style="margin-top:16px;"><span class="nav-disabled"><span class="arrow">←</span> <span class="label">Previous Topic</span></span><a href="/books/operating-system/introduction-to-operating-system/topics/computer-system-organization-in-operating-system" class="nav-link"><span class="topic-name">Computer System Organization in Operating System</span><span class="label">:Next Topic</span><span class="arrow">→</span></a></div>
+
+    <div class="footer-links">
+      <a href="/quiz" class="btn-primary">🚀 Start Quiz</a>
+      <a href="/practice" class="btn-secondary">📝 Practice Mode</a>
+    </div>
+  </main>
+</div>
+</body>
+</html>
