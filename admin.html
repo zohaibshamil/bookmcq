@@ -2434,7 +2434,16 @@
     const SUPABASE_URL = 'https://wnsuuazwcxmuwqyphvse.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_qsQzf3RycZtO8Uj1hd3mcg_jaX6iQ9C';
     
-    const _supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    // Keep the authenticated session in browser storage so F5/reopening the page
+    // restores the admin dashboard instead of showing the login form again.
+    const _supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: {
+            autoRefreshToken: true,
+            persistSession: true,
+            detectSessionInUrl: true,
+            storage: window.localStorage
+        }
+    });
     
     let _currentUser = null;
     let _isAdmin = false;
@@ -2753,61 +2762,141 @@ let seoDropdownInitialized = false;
         return data && data.length > 0;
     }
 
-    // ============ AUTHENTICATION ============
+    // ============ AUTHENTICATION / SESSION RESTORATION ============
+    async function initializeAuthenticatedUser(user, options = {}) {
+        if (!user) return;
+
+        const showWelcome = options.showWelcome === true;
+        const restoreLastTab = options.restoreLastTab === true;
+
+        _currentUser = user;
+        _isAdmin = await checkIsAdmin(user.id);
+
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('adminDashboard').classList.remove('hidden');
+        document.getElementById('userEmail').textContent = user.email || 'Authenticated user';
+
+        if (showWelcome) showToast('Login successful!');
+
+        if (_isAdmin) {
+            document.getElementById('adminBadge').classList.remove('hidden');
+            document.getElementById('adminFeatures').classList.remove('hidden');
+            document.getElementById('nonAdminView').classList.add('hidden');
+
+            _permissions = await loadUserPermissions(user.id);
+            _permissionsLoaded = true;
+            updateUIByPermissions();
+
+            // These are live reads from Supabase. In-memory caches start empty
+            // after a full browser refresh and are repopulated from the database.
+            await Promise.all([
+                loadBooksCached(),
+                loadChaptersCached(),
+                loadSubTopicsCached(),
+                loadQuestions(),
+                loadAdmins(),
+                loadBookSelectsCached(),
+                loadFilterBooksCached(),
+                loadChapterFilterBooksCached(),
+                loadCategoriesCached(),
+                loadBulkDeleteBooks(),
+                loadMessages(),
+                loadDashboardStats()
+            ]);
+
+            setupBookFilters();
+            setupMathPreviews();
+            resetSessionTimer();
+
+            const validTabs = [
+                'dashboard', 'books', 'chapters', 'subtopics', 'questions',
+                'categories', 'admins', 'messages', 'seo', 'sitemap', 'github'
+            ];
+            let tabToOpen = 'dashboard';
+
+            if (restoreLastTab) {
+                try {
+                    const savedTab = localStorage.getItem('bookmcq_admin_last_tab');
+                    const permissionSection = savedTab === 'subtopics' ? 'topics' : savedTab;
+                    if (savedTab && validTabs.includes(savedTab) &&
+                        (savedTab === 'dashboard' || canAccessSection(permissionSection))) {
+                        tabToOpen = savedTab;
+                    }
+                } catch (storageError) {
+                    console.warn('Could not restore the last admin tab:', storageError);
+                }
+            }
+
+            showTab(tabToOpen);
+        } else {
+            _permissions = {};
+            _permissionsLoaded = false;
+            document.getElementById('adminBadge').classList.add('hidden');
+            document.getElementById('adminFeatures').classList.add('hidden');
+            document.getElementById('nonAdminView').classList.remove('hidden');
+        }
+    }
+
+    async function checkSession() {
+        try {
+            const { data, error } = await _supabase.auth.getSession();
+            if (error) throw error;
+
+            if (data && data.session && data.session.user) {
+                await initializeAuthenticatedUser(data.session.user, {
+                    showWelcome: false,
+                    restoreLastTab: true
+                });
+            } else {
+                // No valid saved Supabase session: show the normal login form.
+                document.getElementById('adminDashboard').classList.add('hidden');
+                document.getElementById('loginScreen').classList.remove('hidden');
+            }
+        } catch (error) {
+            console.error('Unable to restore Supabase session:', error);
+            _currentUser = null;
+            _isAdmin = false;
+            _permissions = {};
+            _permissionsLoaded = false;
+            document.getElementById('adminDashboard').classList.add('hidden');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            showToast('Your session could not be restored. Please log in again.', true);
+        }
+    }
+
     async function handleLogin() {
-        const email = document.getElementById('loginEmail').value;
+        const email = document.getElementById('loginEmail').value.trim();
         const password = document.getElementById('loginPassword').value;
-        
+
         if (!email || !password) {
             showToast('Please enter email and password', true);
             return;
         }
-        
-        const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
-        
-        if (error) {
+
+        const loginButton = document.getElementById('loginBtn');
+        if (loginButton) {
+            loginButton.disabled = true;
+            loginButton.textContent = 'Signing in...';
+        }
+
+        try {
+            const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
+            if (error) {
+                showToast('Login failed: ' + error.message, true);
+                return;
+            }
+
+            await initializeAuthenticatedUser(data.user, {
+                showWelcome: true,
+                restoreLastTab: false
+            });
+        } catch (error) {
+            console.error('Login initialization failed:', error);
             showToast('Login failed: ' + error.message, true);
-        } else {
-            showToast('Login successful!');
-            _currentUser = data.user;
-            _isAdmin = await checkIsAdmin(_currentUser.id);
-            
-            document.getElementById('loginScreen').classList.add('hidden');
-            document.getElementById('adminDashboard').classList.remove('hidden');
-            document.getElementById('userEmail').textContent = _currentUser.email;
-            
-            if (_isAdmin) {
-                document.getElementById('adminBadge').classList.remove('hidden');
-                document.getElementById('adminFeatures').classList.remove('hidden');
-                document.getElementById('nonAdminView').classList.add('hidden');
-                
-                _permissions = await loadUserPermissions(_currentUser.id);
-                _permissionsLoaded = true;
-                updateUIByPermissions();
-                
-                await Promise.all([
-                    loadBooksCached(),
-                    loadChaptersCached(),
-                    loadSubTopicsCached(),
-                    loadQuestions(),
-                    loadAdmins(),
-                    loadBookSelectsCached(),
-                    loadFilterBooksCached(),
-                    loadChapterFilterBooksCached(),
-                    loadCategoriesCached(),
-                    loadBulkDeleteBooks(),
-                    loadMessages(),
-                    loadDashboardStats()
-                ]);
-                setupBookFilters();
-                setupMathPreviews();
-                resetSessionTimer();
-                
-                showTab('dashboard');
-            } else {
-                document.getElementById('adminBadge').classList.add('hidden');
-                document.getElementById('adminFeatures').classList.add('hidden');
-                document.getElementById('nonAdminView').classList.remove('hidden');
+        } finally {
+            if (loginButton) {
+                loginButton.disabled = false;
+                loginButton.innerHTML = '<i class="fas fa-sign-in-alt mr-2"></i> Login';
             }
         }
     }
@@ -2986,6 +3075,11 @@ let seoDropdownInitialized = false;
         _isAdmin = false;
         _permissionsLoaded = false;
         _permissions = {};
+        try {
+            localStorage.removeItem('bookmcq_admin_last_tab');
+        } catch (storageError) {
+            console.warn('Could not clear the remembered admin tab:', storageError);
+        }
         if (sessionTimeout) clearTimeout(sessionTimeout);
         booksCache = null;
         chaptersCache = {};
@@ -6591,9 +6685,17 @@ function generateUrlItemHtml(url, type, isIndented = false) {
             return;
         }
         
-        if (tabName !== 'dashboard' && !canAccessSection(tabName)) {
+        const permissionSection = tabName === 'subtopics' ? 'topics' : tabName;
+        if (tabName !== 'dashboard' && !canAccessSection(permissionSection)) {
             showToast('You don\'t have permission to access this section', true);
             return;
+        }
+
+        // Remember the selected section so a browser refresh returns to it.
+        try {
+            localStorage.setItem('bookmcq_admin_last_tab', tabName);
+        } catch (storageError) {
+            console.warn('Could not save the current admin tab:', storageError);
         }
         
         document.getElementById('dashboardTab').classList.add('hidden');
